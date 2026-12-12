@@ -1,0 +1,75 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+interface Estado {
+  dias: number;
+  /** Solo para el 24 y el 25 de diciembre. */
+  mensaje?: string;
+}
+
+/** Calcula cuánto falta para Nochebuena (24 de diciembre) según la fecha local. */
+function calcular(ahora: Date): Estado {
+  const anio = ahora.getFullYear();
+  const mes = ahora.getMonth();
+  const dia = ahora.getDate();
+
+  if (mes === 11 && dia === 24) return { dias: 0, mensaje: "¡Hoy es Nochebuena!" };
+  if (mes === 11 && dia === 25) return { dias: 0, mensaje: "¡Feliz Navidad!" };
+
+  const hoy = Date.UTC(anio, mes, dia);
+  let nochebuena = Date.UTC(anio, 11, 24);
+  if (hoy > nochebuena) nochebuena = Date.UTC(anio + 1, 11, 24);
+  const dias = Math.round((nochebuena - hoy) / DIA_MS);
+
+  return { dias };
+}
+
+/**
+ * Insignia con la cuenta regresiva a Nochebuena.
+ * Se calcula en el navegador (después de montar) para usar la fecha local
+ * y no la del momento en que se generó la página.
+ */
+export function CuentaRegresiva() {
+  const [estado, setEstado] = useState<Estado | null>(null);
+
+  useEffect(() => {
+    const actualizar = () => setEstado(calcular(new Date()));
+    actualizar();
+    // Se revisa cada minuto para cambiar de día a medianoche sin recargar.
+    const intervalo = window.setInterval(actualizar, 60_000);
+    return () => window.clearInterval(intervalo);
+  }, []);
+
+  return (
+    <div
+      className="mx-auto mt-4 inline-flex min-h-10 items-center gap-3 rounded-2xl border border-emerald-300/25 bg-emerald-950/40 px-4 py-1.5 text-emerald-100 backdrop-blur-xs"
+    >
+      <span aria-hidden="true" className="text-xl">
+        🎄
+      </span>
+      {estado ? (
+        <span className="flex items-baseline gap-2 text-sm font-semibold">
+          {estado.dias > 0 && (
+            <span className="font-serif text-2xl leading-none font-bold text-amber-200 tabular-nums">
+              {estado.dias}
+            </span>
+          )}
+          <span>
+            {estado.dias > 0
+              ? estado.dias === 1
+                ? "día para Nochebuena"
+                : "días para Nochebuena"
+              : estado.mensaje}
+          </span>
+        </span>
+      ) : (
+        <span className="text-sm font-semibold text-emerald-100/70">
+          Contando los días para Nochebuena…
+        </span>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,173 @@
+# SPEC — El Buzón de Santa
+
+## 1. Objetivo
+
+**El Buzón de Santa** es una aplicación web navideña donde las personas pueden escribir una carta dirigida a Santa Claus indicando su nombre y ciudad, y recibir de inmediato una respuesta cálida y festiva en formato de postal del Polo Norte, además de consultar las cartas enviadas recientemente.
+
+El proyecto está estructurado desde su origen para ejecutarse como contenedor en **Google Cloud Run** y preparado para evolucionar fácilmente hacia respuestas generadas por IA y persistencia en base de datos.
+
+---
+
+## 2. Stack técnico
+
+- **Framework:** Next.js 15 (App Router, `output: 'standalone'`)
+- **Lenguaje:** TypeScript (`strict: true`)
+- **UI y Estilos:** React 19 + Tailwind CSS v4 (`@tailwindcss/postcss`)
+- **Tipografías:** `Playfair Display`, `Plus Jakarta Sans` y `Caveat` (manuscrita: carta, firma y sobres) mediante `next/font/google`
+- **Contenedor / Despliegue:** Docker multi-etapa (`node:22-alpine`) configurado para Google Cloud Run (`0.0.0.0:8080`)
+
+---
+
+## 3. Funcionalidades
+
+### Escenario y encabezado
+- Cielo nocturno con nieve, estrellas y una **aurora boreal** verde y morada (`Escenario.tsx`).
+- **Paisaje** al pie de la página: montañas, el taller de Santa con el poste del Polo Norte y un pueblito con ventanas encendidas, en tres capas con efecto de profundidad al desplazarse.
+- **Cuenta regresiva** a Nochebuena en el encabezado, calculada con la fecha local del navegador (`CuentaRegresiva.tsx`).
+- **Nieve acumulada** sobre el borde de los dos paneles.
+- Botón flotante para activar **sonido de cascabeles** (apagado por defecto; se guarda en `localStorage`; sintetizado con Web Audio en `src/lib/sonido.ts`). La campana se mece al activarlo.
+- **Luces navideñas** (`Luces.tsx`): una tira de focos de colores cuelga a lo ancho de la parte superior (32 focos; 16 en celular), y la guirnalda del encabezado usa los mismos modos. Los dos paneles tienen un **marco de luces** (`MarcoDeLuces`): mide el panel con `ResizeObserver` y reparte un foco cada ~44 px, numerados en el sentido del reloj para que la persecución le dé la vuelta. Por eso el espacio entre paneles es de 48 px, y el margen lateral en celular de 24 px. El botón flotante 💡, junto a la campana, cambia entre 6 modos: Centelleo, Persecución, Alternadas, Ola, Arcoíris y Fijas. El modo se aplica con `data-luces` en el contenedor de la página, y cada foco lleva la clase `.luz`. La elección se guarda en `localStorage` (`buzon:luces`). Con "reducir movimiento" las luces empiezan fijas, pero la persona puede animarlas con el botón.
+- **Microanimaciones** (todas en `globals.css`, sin librerías):
+  - estrellas fugaces ocasionales (`Snowfall.tsx`) y un destello dorado que recorre el título;
+  - el 🎅 del formulario se ríe de vez en cuando, y el 📮 del estado vacío flota;
+  - un brillo cruza el botón de enviar, y el 🛷 avanza al pasar el cursor;
+  - al elegir una sugerencia salen chispas del botón y la carta se ilumina (Web Animations API, para que se repita en cada clic);
+  - el contenido aparece con una transición al cambiar de pestaña;
+  - los sobres de "Cartas recientes" entran en cascada.
+
+### Formulario (`src/app/page.tsx`)
+- Diseño responsivo en dos paneles (apilado en móvil, dos columnas en escritorio).
+- Campos requeridos:
+  - **Tu nombre** (`maxLength={100}`)
+  - **Tu ciudad** (`maxLength={100}`)
+  - **Tu carta para Santa** (`textarea` con aspecto de papel de carta: renglones, margen rojo y letra manuscrita; contador en vivo hasta `500` caracteres)
+- **11 chips de sugerencias rápidas** para rellenar o complementar el texto de la carta con un clic; se mecen como esferas navideñas al pasar el cursor. Cada una lleva a un Santa distinto: diez cubren los 10 temas que detecta `santa.ts` (salud, familia, Rodolfo, bondad, comida, juguetes, mascotas, escuela, recuerdo y generosidad), y "Gracias, Santa" no tiene tema, así que muestra al Santa clásico. Si se cambia un texto, hay que comprobar que siga activando su tema.
+- Botón **"Enviar carta al Polo Norte"** con validación en cliente y servidor (misma función `validarCarta` de `src/lib/cartas.ts`).
+- Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre sale volando y el trineo cruza el cielo. Dura al menos 2.6 s para que se vea completa.
+
+### Postal de Santa (`src/app/page.tsx`, `src/lib/santa.ts`, `src/app/api/carta/route.ts`)
+- Al completar `POST /api/carta`, el panel derecho muestra la pestaña **"Postal de Santa"** (`Postal.tsx`): el sobre se abre, asoma la carta y aparece una tarjeta estilizada como correo aéreo navideño:
+  - Sello postal del Polo Norte, fecha formateada, nombre y ciudad de destino.
+  - Respuesta generada por `generarRespuesta({ nombre, ciudad, carta })`: una de 5 plantillas en español que agradecen la carta y mencionan a los elfos, a Rodolfo o al trineo, más un párrafo según los temas que menciona la carta.
+  - El texto se escribe solo (con opción **"Mostrar toda la respuesta"**) y al final la firma "Santa Claus" se dibuja letra por letra.
+  - **5 estilos de postal**, uno por plantilla (colores del borde, papel y tinta), y un **sello postal ilustrado según el tema** principal de la carta (estrella, casa, huella, libro, regalo, reno, galleta, corazón o pino), más un matasellos con la ciudad (`src/lib/postal.ts`, `Sellos.tsx`).
+  - **Santa temático** junto a la firma (`Santas.tsx`, `santaDe()` en `src/lib/postal.ts`), según el tema principal de la carta: Doctor Santa (salud), Santa del farolito (recuerdo), Santa en familia, Santa y su cachorro (mascotas), Profesor Santa (escuela), Santa del taller (juguetes), Santa piloto del trineo (polo norte), Chef Santa (comida), Santa del gran corazón (bondad), Santa de la paz (generosidad) y el Santa clásico que saluda cuando no hay tema. Cada uno tiene un pequeño movimiento propio (saludo, martillo, cola, llama, latido, vuelo, bufanda) y su nombre aparece bajo la firma. También se dibuja en la imagen descargable.
+  - Botones **Imprimir**, **Descargar imagen** (PNG 1080 × 1350 dibujado en canvas, `src/lib/postalImagen.ts`) y **Compartir** (solo donde el navegador permite compartir archivos, p. ej. celulares).
+  - Las postales abiertas desde "Cartas recientes" se muestran directo, sin repetir la animación.
+- Con la preferencia del sistema **"reducir movimiento"**, todas las animaciones se omiten: la postal aparece completa al instante.
+
+### Cartas recientes (`src/app/page.tsx`, `src/app/api/carta/route.ts`)
+- Pestaña **"Cartas recientes"** alimentada por `GET /api/carta`.
+- Muestra el historial en memoria (hasta las últimas 50 cartas, ordenadas de la más reciente a la más antigua) como **sobres** (`SobreReciente.tsx`) con borde de correo aéreo, sello y matasellos, remitente, ciudad, hora, extracto en letra manuscrita y un botón **"Ver postal"** para abrir su respuesta en la pestaña principal.
+- Las pestañas siguen el patrón accesible WAI-ARIA: `aria-controls`/`aria-labelledby` y navegación con flechas, Inicio y Fin.
+
+---
+
+## 4. Estructura de archivos
+
+```text
+buzon/
+├── .dockerignore              # Excluye node_modules, .next, .git y .env*
+├── .gcloudignore              # Excluye node_modules, .next, .git y .env*
+├── .gitignore                 # Reglas estándar de Next.js + .env*
+├── Dockerfile                 # Build multi-etapa para producción en puerto 8080
+├── eslint.config.mjs          # ESLint 9 (flat config) con reglas de Next.js
+├── SPEC.md                    # Especificación técnica del proyecto
+├── next.config.ts             # Configura output: "standalone"
+├── package.json               # Dependencias y scripts (dev, build, start, lint)
+├── postcss.config.mjs         # Plugin @tailwindcss/postcss
+├── tsconfig.json              # Configuración TypeScript y alias @/*
+└── src/
+    ├── app/
+    │   ├── api/
+    │   │   └── carta/
+    │   │       └── route.ts   # Endpoints GET y POST /api/carta (límites y validación)
+    │   ├── error.tsx          # Pantalla de error dentro de las páginas
+    │   ├── global-error.tsx   # Pantalla de error si falla el layout raíz
+    │   ├── globals.css        # Estilos base, animaciones, postal e impresión
+    │   ├── icon.svg           # Ícono de la pestaña (gorro de Santa)
+    │   ├── layout.tsx         # Layout raíz, fuentes y metadatos
+    │   └── page.tsx           # Interfaz principal de dos paneles
+    ├── components/
+    │   ├── CuentaRegresiva.tsx # Días para Nochebuena
+    │   ├── EscenaEnvio.tsx    # Animación del sobre y el trineo al enviar
+    │   ├── Escenario.tsx      # Aurora boreal y paisaje con profundidad
+    │   ├── FestiveIcons.tsx   # Guirnalda, sello de cera y nieve acumulada (SVG)
+    │   ├── Luces.tsx          # Tira de luces, modos de animación y botón para cambiarlos
+    │   ├── Postal.tsx         # Postal: apertura, escritura, firma, imprimir/descargar/compartir
+    │   ├── Santas.tsx         # Santa ilustrado con 11 variantes temáticas (SVG)
+    │   ├── Sellos.tsx         # Sello postal ilustrado y matasellos con la ciudad
+    │   ├── Snowfall.tsx       # Nieve y estrellas decorativas (solo CSS)
+    │   ├── Sobre.tsx          # Sobre reutilizable (envío y apertura)
+    │   └── SobreReciente.tsx  # Carta de la lista "Cartas recientes" como sobre
+    ├── hooks/
+    │   └── useReducedMotion.ts # Preferencia del sistema "reducir movimiento"
+    └── lib/
+        ├── cartas.ts          # Tipos, límites y validarCarta() compartidos cliente/servidor
+        ├── postal.ts          # Estilos de postal y sello según el tema
+        ├── postalImagen.ts    # Genera la postal como imagen PNG (canvas)
+        ├── sonido.ts          # Cascabeles con Web Audio
+        ├── rateLimit.ts       # Límite de envíos por IP en memoria
+        └── santa.ts           # generarRespuesta(), detección de temas y almacén en memoria
+```
+
+---
+
+## 5. Cómo correr en local
+
+1. Instalar dependencias:
+   ```bash
+   npm install
+   ```
+2. Iniciar el servidor de desarrollo:
+   ```bash
+   npm run dev
+   ```
+3. Abrir `http://localhost:3000` en el navegador.
+
+Para probar el build de producción tal como corre en el contenedor (`standalone`):
+```bash
+npm run build
+PORT=8080 HOSTNAME=0.0.0.0 node .next/standalone/server.js
+```
+*(En PowerShell: `$env:PORT="8080"; $env:HOSTNAME="0.0.0.0"; node .next/standalone/server.js`)*
+
+---
+
+## 6. Cómo desplegar en Cloud Run
+
+El proyecto incluye `Dockerfile`, `.dockerignore`, `.gcloudignore` y `output: 'standalone'` en `next.config.ts` para desplegar directamente desde el código fuente usando Google Cloud CLI:
+
+```bash
+gcloud run deploy buzon-de-santa \
+  --source . \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --port 8080 \
+  --max-instances 1
+```
+
+`--max-instances 1` es necesario mientras las cartas y el límite de envíos vivan en memoria: con varias instancias, cada una tendría su propia lista de "Cartas recientes" y su propio contador por IP. Al conectar una base de datos (ver Pendientes) se puede quitar.
+
+El servicio se llamaba antes `la-correspondencia-de-santa`. Desplegar con el nombre nuevo crea un servicio aparte con otra URL; el anterior sigue activo hasta borrarlo con `gcloud run services delete la-correspondencia-de-santa --region us-central1`.
+
+El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server.js` bajo un usuario sin privilegios (`nextjs`).
+
+---
+
+## 7. Decisiones tomadas
+
+- **Respuestas prediseñadas sin IA por ahora:** Se implementó `generarRespuesta({ nombre, ciudad, carta })` en `src/lib/santa.ts` con un conjunto de plantillas en español, más un párrafo personalizado según los temas detectados en la carta (salud, familia, mascotas, escuela, juguetes, Rodolfo y los elfos, comida navideña, buen comportamiento, generosidad; máximo 2 por respuesta). Esto permite validar el flujo completo, la interfaz y el despliegue sin depender de llaves de API ni costos externos, manteniendo una firma limpia para reemplazarla luego por un modelo de IA.
+- **Almacenamiento en memoria del servidor:** Las cartas recientes se guardan en una lista en memoria (`globalThis.__santaCartasStore`, máximo 50 registros) en `src/lib/santa.ts`. Es suficiente para la demostración inicial, aunque los datos se reinician cuando la instancia del servidor o contenedor se detiene o escala a cero. Por eso se despliega con `--max-instances 1`, y el navegador combina la lista del servidor con las cartas que ya conoce para no perder de vista las recién enviadas.
+- **Dependencias:** `package.json` fuerza `postcss@^8.5.35` dentro de `next` (`overrides`) para corregir vulnerabilidades del `postcss` que trae Next 15 sin migrar a Next 16. Al actualizar a Next 16 se puede quitar el override.
+- **Validación en cliente y servidor:** Tanto el formulario como `POST /api/carta` validan que `nombre`, `ciudad` y `carta` no estén vacíos, y limitan la carta a `500` caracteres (`nombre` y `ciudad` hasta `100`).
+- **Protección contra abuso en `POST /api/carta`:** Máximo 5 cartas por IP cada 10 minutos (responde `429` con `Retry-After`) y cuerpo limitado a 8 KB (responde `413`), en `src/lib/rateLimit.ts` y `route.ts`. El límite vive en memoria por instancia; con varias instancias de Cloud Run el límite efectivo se multiplica.
+- **Build `standalone`:** Activar `output: "standalone"` reduce el tamaño de la imagen Docker final al copiar únicamente `.next/standalone` y `.next/static` en lugar de todo `node_modules`.
+
+---
+
+## 8. Pendientes
+
+- **Conectar un modelo de IA para las respuestas de Santa:** Reemplazar la implementación interna de `generarRespuesta` en `src/lib/santa.ts` por una llamada asíncrona a un LLM (por ejemplo, Gemini API) que responda de forma contextual al contenido específico de cada carta, manejando timeouts y fallback a las plantillas actuales.
+- **Guardar las cartas de forma permanente:** Sustituir el almacén en memoria en `src/lib/santa.ts` por una base de datos persistente (por ejemplo, Cloud Firestore, Cloud SQL o Supabase) para conservar las cartas entre reinicios y múltiples instancias de Cloud Run.
+- **Mejoras opcionales:** Añadir moderación de contenido antes de publicar en "Cartas recientes", paginación y pruebas automatizadas de extremo a extremo.
