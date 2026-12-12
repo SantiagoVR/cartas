@@ -6,6 +6,7 @@ import { Matasellos, SelloPostal } from "@/components/Sellos";
 import { Sobre } from "@/components/Sobre";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { CartaRegistro } from "@/lib/cartas";
+import { enviarEvento } from "@/lib/eventos";
 import { estiloDe, formatearFecha, santaDe, selloDe } from "@/lib/postal";
 import { generarImagenPostal, nombreArchivoPostal } from "@/lib/postalImagen";
 
@@ -89,6 +90,7 @@ export function Postal({ carta, animar }: { carta: CartaRegistro; animar: boolea
       enlace.click();
       enlace.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      enviarEvento("postal_descargada");
     } catch {
       setErrorImagen("No pudimos crear la imagen. Prueba con «Imprimir» o desde otro navegador.");
     } finally {
@@ -107,6 +109,7 @@ export function Postal({ carta, animar }: { carta: CartaRegistro; animar: boolea
         title: "Mi postal de Santa",
         text: "¡Santa me respondió desde el Polo Norte! 🎅✨",
       });
+      enviarEvento("postal_compartida");
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
         setErrorImagen("No se pudo compartir. Puedes descargar la imagen y enviarla tú.");

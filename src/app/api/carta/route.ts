@@ -5,6 +5,13 @@ import {
   guardarCarta,
   obtenerCartasRecientes,
 } from "@/lib/santa";
+import {
+  rangoLongitud,
+  registrarMetrica,
+  tipoDispositivo,
+  type MotivoRechazo,
+} from "@/lib/metricas";
+import { santaDe } from "@/lib/postal";
 import { obtenerIpCliente, verificarLimite } from "@/lib/rateLimit";
 
 /** Tamaño máximo del cuerpo JSON aceptado (holgado para 500 + 100 + 100 caracteres). */
@@ -66,12 +73,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const dispositivo = tipoDispositivo(request.headers.get("user-agent"));
+  const rechazar = (motivo: MotivoRechazo) =>
+    registrarMetrica({ metrica: "carta_rechazada", motivo, dispositivo });
+
   const limite = verificarLimite(
     `carta:${obtenerIpCliente(request)}`,
     MAX_CARTAS_POR_VENTANA,
     VENTANA_MS
   );
   if (!limite.permitido) {
+    rechazar("limite");
     const minutos = Math.ceil(limite.reintentarEn / 60);
     return NextResponse.json(
       {
@@ -87,11 +99,13 @@ export async function POST(request: Request) {
     body = JSON.parse(await leerCuerpoLimitado(request, MAX_BODY_BYTES));
   } catch (err) {
     if (err instanceof CuerpoDemasiadoGrande) {
+      rechazar("tamano");
       return NextResponse.json(
         { error: "La carta es demasiado grande para el buzón." },
         { status: 413 }
       );
     }
+    rechazar("json");
     return NextResponse.json(
       { error: "El cuerpo de la solicitud debe ser JSON válido." },
       { status: 400 }
@@ -99,6 +113,7 @@ export async function POST(request: Request) {
   }
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
+    rechazar("json");
     return NextResponse.json(
       { error: "Datos inválidos en la solicitud." },
       { status: 400 }
@@ -108,6 +123,7 @@ export async function POST(request: Request) {
   const validacion = validarCarta(body as Record<string, unknown>);
 
   if (!validacion.ok) {
+    rechazar("validacion");
     return NextResponse.json(
       {
         error: "Revisa los campos marcados antes de enviar tu carta.",
@@ -121,6 +137,16 @@ export async function POST(request: Request) {
     const respuesta = generarRespuesta(validacion.datos);
     const registro = guardarCarta(validacion.datos, respuesta);
 
+    registrarMetrica({
+      metrica: "carta_enviada",
+      temas: respuesta.temas,
+      tema_principal: respuesta.temas[0] ?? "ninguno",
+      santa: santaDe(registro).variante,
+      estilo: respuesta.estilo,
+      longitud: rangoLongitud(validacion.datos.carta.length),
+      dispositivo,
+    });
+
     return NextResponse.json(
       {
         respuesta: respuesta.texto,
@@ -130,6 +156,7 @@ export async function POST(request: Request) {
     );
   } catch (err) {
     console.error("Error al procesar la carta para Santa:", err);
+    rechazar("error");
     return NextResponse.json(
       {
         error:

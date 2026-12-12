@@ -41,7 +41,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - **Tu nombre** (`maxLength={100}`)
   - **Tu ciudad** (`maxLength={100}`)
   - **Tu carta para Santa** (`textarea` con aspecto de papel de carta: renglones, margen rojo y letra manuscrita; contador en vivo hasta `500` caracteres)
-- **11 chips de sugerencias rápidas** para rellenar o complementar el texto de la carta con un clic; se mecen como esferas navideñas al pasar el cursor. Cada una lleva a un Santa distinto: diez cubren los 10 temas que detecta `santa.ts` (salud, familia, Rodolfo, bondad, comida, juguetes, mascotas, escuela, recuerdo y generosidad), y "Gracias, Santa" no tiene tema, así que muestra al Santa clásico. Si se cambia un texto, hay que comprobar que siga activando su tema.
+- **11 chips de sugerencias rápidas** para rellenar o complementar el texto de la carta con un clic; se mecen como esferas navideñas al pasar el cursor. Cada una lleva a un Santa distinto: diez cubren los 10 temas que detecta `santa.ts` (salud, familia, Rodolfo, bondad, comida, juguetes, mascotas, escuela, recuerdo y generosidad), y "Gracias, Santa" no tiene tema, así que muestra al Santa clásico. Viven en `src/lib/sugerencias.ts`, cada una con los temas que debe activar; `npm test` falla si un texto deja de activarlos.
 - Botón **"Enviar carta al Polo Norte"** con validación en cliente y servidor (misma función `validarCarta` de `src/lib/cartas.ts`).
 - Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre sale volando y el trineo cruza el cielo. Dura al menos 2.6 s para que se vea completa.
 
@@ -69,19 +69,27 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 buzon/
 ├── .dockerignore              # Excluye node_modules, .next, .git y .env*
 ├── .gcloudignore              # Excluye node_modules, .next, .git y .env*
+├── .gitattributes             # Finales de línea LF en el repositorio
 ├── .gitignore                 # Reglas estándar de Next.js + .env*
 ├── Dockerfile                 # Build multi-etapa para producción en puerto 8080
 ├── eslint.config.mjs          # ESLint 9 (flat config) con reglas de Next.js
 ├── SPEC.md                    # Especificación técnica del proyecto
 ├── next.config.ts             # Configura output: "standalone"
-├── package.json               # Dependencias y scripts (dev, build, start, lint)
+├── package.json               # Dependencias y scripts (dev, build, start, lint, test, metricas)
 ├── postcss.config.mjs         # Plugin @tailwindcss/postcss
 ├── tsconfig.json              # Configuración TypeScript y alias @/*
+├── vitest.config.mts          # Pruebas automáticas (Vitest) con el alias @/*
+├── scripts/
+│   ├── metricas.mjs           # npm run metricas: resumen desde Cloud Logging
+│   └── resumenMetricas.mjs    # Agrupa y cuenta las métricas (función pura)
+├── tests/                     # Pruebas: temas, sugerencias, validación, límites, API y métricas
 └── src/
     ├── app/
     │   ├── api/
-    │   │   └── carta/
-    │   │       └── route.ts   # Endpoints GET y POST /api/carta (límites y validación)
+    │   │   ├── carta/
+    │   │   │   └── route.ts   # Endpoints GET y POST /api/carta (límites, validación y métricas)
+    │   │   └── evento/
+    │   │       └── route.ts   # POST /api/evento: eventos anónimos del navegador
     │   ├── error.tsx          # Pantalla de error dentro de las páginas
     │   ├── global-error.tsx   # Pantalla de error si falla el layout raíz
     │   ├── globals.css        # Estilos base, animaciones, postal e impresión
@@ -104,11 +112,14 @@ buzon/
     │   └── useReducedMotion.ts # Preferencia del sistema "reducir movimiento"
     └── lib/
         ├── cartas.ts          # Tipos, límites y validarCarta() compartidos cliente/servidor
+        ├── eventos.ts         # Eventos del navegador: lista permitida, validación y envío
+        ├── metricas.ts        # Métricas anónimas como JSON para Cloud Logging
         ├── postal.ts          # Estilos de postal y sello según el tema
         ├── postalImagen.ts    # Genera la postal como imagen PNG (canvas)
         ├── sonido.ts          # Cascabeles con Web Audio
         ├── rateLimit.ts       # Límite de envíos por IP en memoria
-        └── santa.ts           # generarRespuesta(), detección de temas y almacén en memoria
+        ├── santa.ts           # generarRespuesta(), detección de temas y almacén en memoria
+        └── sugerencias.ts     # Sugerencias rápidas y los temas que debe activar cada una
 ```
 
 ---
@@ -132,6 +143,19 @@ PORT=8080 HOSTNAME=0.0.0.0 node .next/standalone/server.js
 ```
 *(En PowerShell: `$env:PORT="8080"; $env:HOSTNAME="0.0.0.0"; node .next/standalone/server.js`)*
 
+### Pruebas automáticas
+
+```bash
+npm test            # corre todas las pruebas una vez
+npm run test:watch  # las vuelve a correr al guardar
+```
+
+Cubren la detección de temas (incluido que «saludos» no active salud), que cada sugerencia rápida active sus temas y un Santa distinto, la validación de cartas, el límite por IP, los endpoints `/api/carta` y `/api/evento` (códigos 201/400/413/429) y que las métricas no contengan datos personales. Conviene correrlas antes de cada despliegue.
+
+### Control de versiones
+
+El proyecto es un repositorio git (rama `main`). Antes de desplegar: `npm test`, `npm run lint` y un commit, para poder volver a una versión anterior con `git log` / `git checkout`.
+
 ---
 
 ## 6. Cómo desplegar en Cloud Run
@@ -151,6 +175,17 @@ gcloud run deploy buzon-de-santa \
 
 El servicio se llamaba antes `la-correspondencia-de-santa`. Desplegar con el nombre nuevo crea un servicio aparte con otra URL; el anterior sigue activo hasta borrarlo con `gcloud run services delete la-correspondencia-de-santa --region us-central1`.
 
+### Métricas
+
+Cada envío y evento se registra como una línea JSON con el campo `metrica`; Cloud Run la guarda en Cloud Logging. Para ver el resumen (cartas por día, temas, Santa, dispositivo, longitud, sugerencias usadas, descargas, compartidos y rechazos):
+
+```bash
+npm run metricas          # últimos 7 días
+npm run metricas -- 30    # últimos 30 días (máximo)
+```
+
+Requiere `gcloud` con sesión iniciada y permiso de lectura de registros. En la consola, el filtro equivalente en el Explorador de registros es `resource.labels.service_name="buzon-de-santa" AND jsonPayload.metrica:*`. Los registros se conservan 30 días (retención predeterminada de Cloud Logging).
+
 El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server.js` bajo un usuario sin privilegios (`nextjs`).
 
 ---
@@ -162,6 +197,7 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 - **Dependencias:** `package.json` fuerza `postcss@^8.5.35` dentro de `next` (`overrides`) para corregir vulnerabilidades del `postcss` que trae Next 15 sin migrar a Next 16. Al actualizar a Next 16 se puede quitar el override.
 - **Validación en cliente y servidor:** Tanto el formulario como `POST /api/carta` validan que `nombre`, `ciudad` y `carta` no estén vacíos, y limitan la carta a `500` caracteres (`nombre` y `ciudad` hasta `100`).
 - **Protección contra abuso en `POST /api/carta`:** Máximo 5 cartas por IP cada 10 minutos (responde `429` con `Retry-After`) y cuerpo limitado a 8 KB (responde `413`), en `src/lib/rateLimit.ts` y `route.ts`. El límite vive en memoria por instancia; con varias instancias de Cloud Run el límite efectivo se multiplica.
+- **Métricas anónimas en Cloud Logging, sin servicio de analítica:** `src/lib/metricas.ts` escribe JSON en la salida estándar y Cloud Run lo guarda sin configurar nada más, sin cookies ni scripts de terceros. Nunca se registran nombre, ciudad, texto de la carta, IP ni el User-Agent completo: solo temas, Santa, estilo, tipo de dispositivo (móvil, tableta, escritorio, bot) y longitud por rangos. El navegador reporta descargas, compartidos y sugerencias usadas con `navigator.sendBeacon` a `POST /api/evento`, que solo acepta una lista cerrada de eventos (cuerpo máximo 512 bytes, 60 eventos por IP cada 10 minutos).
 - **Build `standalone`:** Activar `output: "standalone"` reduce el tamaño de la imagen Docker final al copiar únicamente `.next/standalone` y `.next/static` en lugar de todo `node_modules`.
 
 ---
@@ -170,4 +206,4 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 
 - **Conectar un modelo de IA para las respuestas de Santa:** Reemplazar la implementación interna de `generarRespuesta` en `src/lib/santa.ts` por una llamada asíncrona a un LLM (por ejemplo, Gemini API) que responda de forma contextual al contenido específico de cada carta, manejando timeouts y fallback a las plantillas actuales.
 - **Guardar las cartas de forma permanente:** Sustituir el almacén en memoria en `src/lib/santa.ts` por una base de datos persistente (por ejemplo, Cloud Firestore, Cloud SQL o Supabase) para conservar las cartas entre reinicios y múltiples instancias de Cloud Run.
-- **Mejoras opcionales:** Añadir moderación de contenido antes de publicar en "Cartas recientes", paginación y pruebas automatizadas de extremo a extremo.
+- **Mejoras opcionales:** Añadir moderación de contenido antes de publicar en "Cartas recientes", paginación, pruebas de extremo a extremo en navegador y despliegue automático desde git.

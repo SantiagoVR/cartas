@@ -25,6 +25,8 @@ import {
   type CartaFieldErrors,
   type CartaRegistro,
 } from "@/lib/cartas";
+import { enviarEvento } from "@/lib/eventos";
+import { SUGERENCIAS_RAPIDAS } from "@/lib/sugerencias";
 import {
   guardarPreferenciaSonido,
   leerPreferenciaSonido,
@@ -60,58 +62,6 @@ async function parseJsonSafe<T>(res: Response): Promise<T | null> {
     return null;
   }
 }
-
-const SUGERENCIAS_RAPIDAS = [
-  {
-    etiqueta: "🩺 Que alguien se recupere",
-    texto: "Santa, mi deseo es que mi hermana se recupere pronto y vuelva a estar sana.",
-  },
-  {
-    etiqueta: "👨‍👩‍👧 Tiempo en familia",
-    texto: "Santa, esta Navidad quiero pasar mucho tiempo con mi mamá, mi papá y mis hermanos.",
-  },
-  {
-    etiqueta: "🦌 Preguntar por Rodolfo",
-    texto: "Santa, ¿cómo está Rodolfo? Me encantaría saber si su nariz ya brilla para volar en el trineo.",
-  },
-  {
-    etiqueta: "💛 Mis buenas acciones",
-    texto: "Santa, este año ayudé a mis vecinos y siempre traté de ser amable con todos.",
-  },
-  {
-    etiqueta: "🍪 Galletas para Santa",
-    texto: "Santa, te dejaré galletas de jengibre y un vaso de leche junto al árbol.",
-  },
-  {
-    etiqueta: "🧸 Lista de juguetes",
-    texto:
-      "Querido Santa, en mi lista de deseos hay una bicicleta, un rompecabezas y un peluche muy suave.",
-  },
-  {
-    etiqueta: "🐶 Mi mascota",
-    texto:
-      "Santa, te presento a mi perrito: es mi mejor amigo y también quiere conocer a Rodolfo.",
-  },
-  {
-    etiqueta: "📚 Logros en la escuela",
-    texto:
-      "Santa, este año estudié mucho y saqué buenas calificaciones en la escuela.",
-  },
-  {
-    etiqueta: "🕯️ Alguien que extraño",
-    texto:
-      "Santa, esta Navidad extraño mucho a mi abuelito; ojalá pueda sentir mi cariño desde el cielo.",
-  },
-  {
-    etiqueta: "🌍 Deseo para el mundo",
-    texto:
-      "Santa, mi deseo más grande es que haya paz en el mundo y que ningún niño pase frío esta Navidad.",
-  },
-  {
-    etiqueta: "💌 Gracias, Santa",
-    texto: "Querido Santa, solo quería darte las gracias por toda la magia que traes cada Navidad.",
-  },
-];
 
 type TabActiva = "postal" | "recientes";
 
@@ -236,7 +186,9 @@ export default function HomePage() {
     seleccionarPestana(PESTANAS[siguiente], true);
   }
 
-  function aplicarSugerencia(etiqueta: string, textoSugerido: string) {
+  function aplicarSugerencia(indice: number) {
+    const { etiqueta, texto: textoSugerido } = SUGERENCIAS_RAPIDAS[indice];
+    enviarEvento("sugerencia_usada", indice);
     setChispa((prev) => ({ etiqueta, n: prev.n + 1 }));
     if (!prefiereMenosMovimiento()) {
       cartaRef.current?.animate(
@@ -544,12 +496,12 @@ export default function HomePage() {
                   Sugerencias rápidas
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {SUGERENCIAS_RAPIDAS.map((sug) => (
+                  {SUGERENCIAS_RAPIDAS.map((sug, indice) => (
                     <button
                       key={sug.etiqueta}
                       type="button"
                       disabled={enviando}
-                      onClick={() => aplicarSugerencia(sug.etiqueta, sug.texto)}
+                      onClick={() => aplicarSugerencia(indice)}
                       className="adorno relative inline-flex items-center rounded-full border border-amber-300/25 bg-[#16294D] px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:border-amber-300/60 hover:bg-[#1E3663] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none disabled:opacity-50"
                     >
                       {sug.etiqueta}
