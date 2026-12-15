@@ -974,3 +974,365 @@ body {
     transform: rotate(0deg);
   }
 }
+
+/* ---------------------------------------------------------------
+   Pie de página: el taller de Santa (src/components/TallerSanta.tsx)
+   Línea de tiempo común de 12 s: el elfo sale con el regalo (0–36 %),
+   lo lanza al trineo (36–45 %), Santa festeja (44–62 %) y el elfo
+   regresa (50–88 %). Rodolfo come la zanahoria al 22–30 % y 70–78 %.
+   --------------------------------------------------------------- */
+.ta-pieza {
+  transform-box: fill-box;
+}
+
+.taller-escena.pausado * {
+  animation-play-state: paused !important;
+}
+
+/* Elfo que lleva el regalo */
+.ta-elfo-viaje {
+  animation: taElfoViaje 12s linear infinite;
+}
+
+@keyframes taElfoViaje {
+  0% { transform: translate(0, 0); opacity: 0; }
+  6% { transform: translate(0, 0); opacity: 1; }
+  36% { transform: translate(240px, 0); }
+  50% { transform: translate(240px, 0); }
+  82% { transform: translate(0, 0); opacity: 1; }
+  88%, 100% { transform: translate(0, 0); opacity: 0; }
+}
+
+.ta-elfo-giro {
+  transform-origin: 50% 50%;
+  animation: taElfoGiro 12s step-end infinite;
+}
+
+@keyframes taElfoGiro {
+  0% { transform: scaleX(1); }
+  47% { transform: scaleX(-1); }
+  86% { transform: scaleX(1); }
+}
+
+.ta-paso {
+  animation: taPaso 0.36s ease-in-out infinite alternate;
+}
+
+@keyframes taPaso {
+  from { transform: translateY(0); }
+  to { transform: translateY(-1.6px); }
+}
+
+.ta-elfo-viaje .ta-brazos-lanza {
+  transform-origin: 0% 50%;
+  animation: taBrazosLanza 12s ease-in-out infinite;
+}
+
+@keyframes taBrazosLanza {
+  0%, 36%, 47%, 100% { transform: rotate(0deg); }
+  40% { transform: rotate(-70deg); }
+}
+
+.ta-regalo-viaje {
+  transform-origin: 50% 50%;
+  animation: taRegaloViaje 12s linear infinite;
+}
+
+@keyframes taRegaloViaje {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  6% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  36% { transform: translate(240px, 0) rotate(0deg); animation-timing-function: ease-out; }
+  41% { transform: translate(258px, -78px) rotate(170deg); animation-timing-function: ease-in; }
+  45% { transform: translate(273px, -32px) rotate(360deg); }
+  84% { transform: translate(273px, -32px) rotate(360deg); opacity: 1; }
+  90%, 100% { transform: translate(273px, -32px) rotate(360deg); opacity: 0; }
+}
+
+/* Santa festeja cuando el regalo cae en el trineo */
+.ta-santa-brazo {
+  transform-origin: 8% 12%;
+  animation: taSantaSaluda 12s ease-in-out infinite;
+}
+
+@keyframes taSantaSaluda {
+  0%, 43%, 62%, 100% { transform: rotate(0deg); }
+  46%, 54% { transform: rotate(-145deg); }
+  50%, 58% { transform: rotate(-115deg); }
+}
+
+.ta-santa-risa {
+  transform-origin: 50% 100%;
+  animation: taSantaRisa 12s ease-in-out infinite;
+}
+
+@keyframes taSantaRisa {
+  0%, 44%, 62%, 100% { transform: scale(1, 1); }
+  47%, 53%, 59% { transform: scale(1.025, 0.97); }
+  50%, 56% { transform: scale(1, 1); }
+}
+
+.ta-burbuja {
+  opacity: 0;
+  transform-origin: 0% 100%;
+  animation: taBurbuja 12s ease-out infinite;
+}
+
+@keyframes taBurbuja {
+  0%, 44% { opacity: 0; transform: scale(0.3); }
+  47% { opacity: 1; transform: scale(1.08); }
+  49%, 62% { opacity: 1; transform: scale(1); }
+  66%, 100% { opacity: 0; transform: scale(0.85); }
+}
+
+.ta-lista {
+  transform-origin: 50% 0%;
+  animation: taLista 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes taLista {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(1.12); }
+}
+
+/* Renos */
+.ta-cabeza {
+  transform-origin: 0% 100%;
+  animation: taCabeza 4.4s ease-in-out infinite;
+}
+
+.ta-cabeza-2 {
+  animation-delay: -2.1s;
+}
+
+@keyframes taCabeza {
+  0%, 38%, 82%, 100% { transform: rotate(0deg); }
+  50%, 70% { transform: rotate(20deg); }
+  60% { transform: rotate(16deg); }
+}
+
+.ta-reno-salta {
+  animation: taRenoSalta 12s ease-in-out infinite;
+}
+
+@keyframes taRenoSalta {
+  0%, 58%, 67%, 100% { transform: translateY(0); }
+  61% { transform: translateY(-14px); }
+  64% { transform: translateY(-4px); }
+}
+
+.ta-rodolfo-cabeza {
+  transform-origin: 0% 100%;
+  animation: taRodolfoCome 12s ease-in-out infinite;
+}
+
+@keyframes taRodolfoCome {
+  0%, 18%, 34%, 66%, 82%, 100% { transform: rotate(0deg); }
+  22%, 30%, 70%, 78% { transform: rotate(24deg); }
+  26%, 74% { transform: rotate(19deg); }
+}
+
+.ta-nariz {
+  animation: taNariz 1.6s ease-in-out infinite;
+}
+
+@keyframes taNariz {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 2px #f87171); }
+  50% { opacity: 0.8; filter: drop-shadow(0 0 6px #ef4444); }
+}
+
+.ta-zanahoria {
+  transform-origin: 100% 50%;
+  animation: taZanahoria 12s step-end infinite;
+}
+
+@keyframes taZanahoria {
+  0% { transform: scaleX(1); }
+  28% { transform: scaleX(0.65); }
+  76% { transform: scaleX(0.35); }
+  94% { transform: scaleX(1); }
+}
+
+.ta-corazon {
+  opacity: 0;
+  transform-origin: 50% 100%;
+  animation: taCorazon 12s ease-out infinite;
+}
+
+@keyframes taCorazon {
+  0%, 30%, 46%, 80%, 96%, 100% { opacity: 0; transform: translateY(0) scale(0.5); }
+  33%, 83% { opacity: 1; transform: translateY(-6px) scale(1); }
+  42%, 92% { opacity: 0; transform: translateY(-22px) scale(1); }
+}
+
+.ta-elfo-salta {
+  animation: taElfoSalta 12s ease-out infinite;
+}
+
+@keyframes taElfoSalta {
+  0%, 30%, 37%, 80%, 87%, 100% { transform: translateY(0); }
+  33%, 83% { transform: translateY(-9px); }
+}
+
+/* Señora Claus en la ventana redonda */
+.ta-senora {
+  animation: taSenora 12s ease-in-out infinite;
+}
+
+@keyframes taSenora {
+  0%, 52%, 90%, 100% { transform: translateY(18px); }
+  58%, 84% { transform: translateY(0); }
+}
+
+/* Elfo del banco de trabajo */
+.ta-martillo {
+  transform-origin: 0% 100%;
+  animation: taMartillo 0.8s ease-in infinite;
+}
+
+@keyframes taMartillo {
+  0%, 45%, 100% { transform: rotate(-35deg); }
+  60% { transform: rotate(18deg); }
+  70% { transform: rotate(14deg); }
+}
+
+.ta-chispa-banco {
+  opacity: 0;
+  transform-origin: 50% 50%;
+  animation: taChispa 0.8s ease-out infinite;
+}
+
+@keyframes taChispa {
+  0%, 57% { opacity: 0; transform: scale(0.3); }
+  62% { opacity: 1; transform: scale(1); }
+  85%, 100% { opacity: 0; transform: scale(1.4); }
+}
+
+/* Guerra de bolas de nieve */
+.ta-bola {
+  animation: taBola 3.6s infinite;
+}
+
+@keyframes taBola {
+  0%, 15% { transform: translate(0, 0); opacity: 0; }
+  18% { transform: translate(0, 0); opacity: 1; animation-timing-function: ease-out; }
+  33% { transform: translate(62px, -44px); animation-timing-function: ease-in; }
+  50% { transform: translate(130px, -6px); opacity: 1; }
+  51%, 100% { transform: translate(130px, -6px); opacity: 0; }
+}
+
+.ta-agacha {
+  transform-origin: 50% 100%;
+  animation: taAgacha 3.6s ease-in-out infinite;
+}
+
+@keyframes taAgacha {
+  0%, 30%, 62%, 100% { transform: scaleY(1); }
+  38%, 54% { transform: scaleY(0.72); }
+}
+
+.ta-nieve-golpe {
+  opacity: 0;
+  transform-origin: 50% 50%;
+  animation: taGolpe 3.6s ease-out infinite;
+}
+
+@keyframes taGolpe {
+  0%, 49% { opacity: 0; transform: scale(0.3); }
+  53% { opacity: 1; transform: scale(1); }
+  72%, 100% { opacity: 0; transform: scale(1.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Solo las piezas del taller: las luces siguen el modo elegido con el botón 💡. */
+  .taller-escena [class*="ta-"] {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Escena de envío: destellos al despegar el sobre y mapa de la ruta
+   (src/components/EscenaEnvio.tsx)
+   --------------------------------------------------------------- */
+.chispas-envio {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0;
+  height: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.chispas-envio span {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  background: #fde68a;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: chispaVuela 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 1.72s both;
+}
+
+.chispas-envio span:nth-child(3n + 1) {
+  background: #fca5a5;
+}
+
+.chispas-envio span:nth-child(3n + 2) {
+  background: #6ee7b7;
+}
+
+@keyframes chispaVuela {
+  0% { opacity: 0; transform: rotate(var(--ang)) translateX(8px) scale(0.3); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--ang)) translateX(var(--dist)) scale(1) rotate(180deg); }
+}
+
+.ruta-envio {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: min(360px, 92%);
+  translate: -50% 0;
+  overflow: visible;
+  animation: rutaAparece 0.7s ease-out 2.35s both;
+}
+
+@keyframes rutaAparece {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.sobre-viajero {
+  animation: sobreViajero 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes sobreViajero {
+  from { transform: translateY(0) rotate(-4deg); }
+  to { transform: translateY(-3px) rotate(4deg); }
+}
+
+.estrella-polo {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: estrellaPolo 1.8s ease-in-out infinite;
+}
+
+@keyframes estrellaPolo {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.3); opacity: 0.75; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Sin animaciones el sobre no despega: se muestra directamente el mapa. */
+  .envio-escena .sobre,
+  .chispas-envio {
+    display: none;
+  }
+  .ruta-envio,
+  .sobre-viajero,
+  .estrella-polo {
+    animation: none !important;
+  }
+}

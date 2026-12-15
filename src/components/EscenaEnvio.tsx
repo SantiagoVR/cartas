@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Sobre } from "@/components/Sobre";
+import { prefiereMenosMovimiento } from "@/hooks/useReducedMotion";
 
 /** Mensajes que avanzan mientras Santa (Gemini) escribe la respuesta, que puede tardar varios segundos. */
 const MENSAJES_ESPERA = [
@@ -26,6 +27,134 @@ const MENSAJES_ESPERA = [
     detalle: "La señora Claus le está poniendo el sello a tu postal.",
   },
 ];
+
+/** Avance del sobre en el mapa según el mensaje de espera (0 = tu ciudad, 1 = Polo Norte). */
+const AVANCE_POR_PASO = [0.12, 0.42, 0.72, 0.9];
+
+const TRAZO_RUTA = "M34 100 C 92 28, 186 118, 262 44";
+
+/** Estrellas que titilan en el cielo de la escena. */
+const ESTRELLAS: [number, number, number][] = [
+  [8, 14, 0], [22, 30, 1.2], [38, 8, 2.1], [61, 22, 0.6], [74, 9, 1.7], [88, 26, 2.6], [93, 52, 0.9], [5, 48, 2.3],
+];
+
+/** Destellos que salen disparados cuando el sobre despega. */
+function Chispas() {
+  return (
+    <div className="chispas-envio" aria-hidden="true">
+      {Array.from({ length: 12 }, (_, i) => (
+        <span
+          key={i}
+          style={{ "--ang": `${i * 30 + 8}deg`, "--dist": `${90 + (i % 3) * 22}px` } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Recorta el nombre de la ciudad para que quepa en el mapa. */
+function etiquetaCiudad(ciudad: string): string {
+  const limpia = ciudad.trim() || "Tu ciudad";
+  return limpia.length > 18 ? `${limpia.slice(0, 17)}…` : limpia;
+}
+
+/**
+ * Mapa de la ruta de tu ciudad al Polo Norte: el sobre avanza por el camino
+ * a medida que cambian los mensajes de espera.
+ */
+function RutaAlPolo({ paso, ciudad }: { paso: number; ciudad: string }) {
+  const trazoRef = useRef<SVGPathElement>(null);
+  const avanceRef = useRef<SVGPathElement>(null);
+  const marcadorRef = useRef<SVGGElement>(null);
+  const actual = useRef(0);
+
+  useEffect(() => {
+    const trazo = trazoRef.current;
+    const avance = avanceRef.current;
+    const marcador = marcadorRef.current;
+    if (!trazo || !avance || !marcador) return;
+
+    const largo = trazo.getTotalLength();
+    const objetivo = AVANCE_POR_PASO[Math.min(paso, AVANCE_POR_PASO.length - 1)];
+
+    const dibujar = (t: number) => {
+      const punto = trazo.getPointAtLength(t * largo);
+      const adelante = trazo.getPointAtLength(Math.min(largo, t * largo + 1));
+      const angulo = (Math.atan2(adelante.y - punto.y, adelante.x - punto.x) * 180) / Math.PI;
+      marcador.setAttribute("transform", `translate(${punto.x} ${punto.y}) rotate(${angulo * 0.35})`);
+      avance.style.strokeDasharray = String(largo);
+      avance.style.strokeDashoffset = String(largo * (1 - t));
+    };
+
+    if (prefiereMenosMovimiento()) {
+      actual.current = objetivo;
+      dibujar(objetivo);
+      return;
+    }
+
+    // Avanza suavemente hacia el objetivo del mensaje actual.
+    let marco = 0;
+    let anterior = performance.now();
+    const avanzar = (ahora: number) => {
+      const dt = ahora - anterior;
+      anterior = ahora;
+      actual.current += (objetivo - actual.current) * (1 - Math.exp(-dt / 700));
+      dibujar(actual.current);
+      if (Math.abs(objetivo - actual.current) > 0.0005) marco = requestAnimationFrame(avanzar);
+    };
+    dibujar(actual.current);
+    marco = requestAnimationFrame(avanzar);
+    return () => cancelAnimationFrame(marco);
+  }, [paso]);
+
+  return (
+    <svg className="ruta-envio" viewBox="0 0 300 132" aria-hidden="true">
+      {/* Camino punteado y avance dorado */}
+      <path ref={trazoRef} d={TRAZO_RUTA} fill="none" stroke="#94a3b8" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="2 6" strokeLinecap="round" />
+      <path ref={avanceRef} d={TRAZO_RUTA} fill="none" stroke="#fbbf24" strokeWidth="2.6" strokeLinecap="round" />
+
+      {/* Tu casa */}
+      <g transform="translate(34 100)">
+        <ellipse cx="0" cy="9" rx="16" ry="3" fill="#e2e8f0" opacity="0.25" />
+        <rect x="-10" y="-8" width="20" height="16" rx="1" fill="#1e3a8a" />
+        <path d="M-13 -7 L0 -18 L13 -7 Z" fill="#7f1d1d" />
+        <path d="M-13 -7 L0 -18 L13 -7" fill="none" stroke="#f8fafc" strokeWidth="2" strokeLinejoin="round" />
+        <rect x="-6" y="-3" width="5" height="5" fill="#fbbf24" className="ventana-encendida" />
+        <rect x="2" y="0" width="5" height="8" fill="#451a03" />
+      </g>
+      <text x="34" y="126" textAnchor="middle" fontSize="10" fill="#cbd5e1" fontFamily="system-ui, sans-serif">
+        {etiquetaCiudad(ciudad)}
+      </text>
+
+      {/* Taller del Polo Norte */}
+      <g transform="translate(262 44)">
+        <ellipse cx="0" cy="10" rx="20" ry="3" fill="#e2e8f0" opacity="0.25" />
+        <rect x="-13" y="-7" width="26" height="16" fill="#7c2d12" />
+        <path d="M-17 -6 L0 -20 L17 -6 Z" fill="#3b1f3a" />
+        <path d="M-17 -6 L0 -20 L17 -6" fill="none" stroke="#f8fafc" strokeWidth="2.4" strokeLinejoin="round" />
+        <rect x="-9" y="-2" width="6" height="5" fill="#fbbf24" className="ventana-encendida" />
+        <rect x="3" y="-2" width="6" height="5" fill="#fbbf24" className="ventana-encendida" />
+        <rect x="20" y="-20" width="3" height="29" fill="#f8fafc" />
+        <path d="M20 -16 L23 -19 V-15 L20 -12 Z M20 -8 L23 -11 V-7 L20 -4 Z M20 0 L23 -3 V1 L20 4 Z" fill="#dc2626" />
+        <path d="M21.5 -28 l1.6 3.4 3.7 .4 -2.8 2.5 .8 3.6 -3.3 -1.9 -3.3 1.9 .8 -3.6 -2.8 -2.5 3.7 -.4 Z" fill="#fde68a" className="estrella-polo" />
+      </g>
+      <text x="262" y="72" textAnchor="middle" fontSize="10" fontWeight="600" fill="#fde68a" fontFamily="system-ui, sans-serif">
+        Polo Norte
+      </text>
+
+      {/* Sobre que viaja */}
+      <g ref={marcadorRef} transform="translate(34 100)">
+        <circle cx="-9" cy="2" r="1.4" fill="#fde68a" opacity="0.6" />
+        <circle cx="-14" cy="4" r="1" fill="#fde68a" opacity="0.4" />
+        <g className="sobre-viajero">
+          <rect x="-8" y="-5.5" width="16" height="11" rx="1.2" fill="#fffdf8" />
+          <path d="M-8 -5.5 L0 1 L8 -5.5" fill="none" stroke="#cdb48a" strokeWidth="1.1" />
+          <circle cx="0" cy="1" r="2.1" fill="#b91c1c" />
+        </g>
+      </g>
+    </svg>
+  );
+}
 
 /** Trineo de Santa con dos renos y una estela de destellos. */
 function Trineo() {
@@ -82,10 +211,12 @@ function Trineo() {
 
 /**
  * Escena mientras se envía la carta: la carta entra al sobre, se cierra,
- * cae el sello de cera, el sobre sale volando y el trineo cruza el cielo.
+ * cae el sello de cera y el sobre despega entre destellos mientras el trineo
+ * cruza el cielo. Después, un mapa muestra el sobre viajando de tu ciudad al
+ * Polo Norte.
  * Si la respuesta tarda, los mensajes cuentan lo que hace Santa.
  */
-export function EscenaEnvio() {
+export function EscenaEnvio({ ciudad = "" }: { ciudad?: string }) {
   const [paso, setPaso] = useState(0);
 
   useEffect(() => {
@@ -102,8 +233,18 @@ export function EscenaEnvio() {
       role="status"
       className="envio-escena relative flex min-h-[380px] flex-col items-center justify-end overflow-hidden rounded-xl border border-dashed border-amber-300/30 bg-[radial-gradient(ellipse_at_top,rgba(52,211,153,0.12),transparent_60%),linear-gradient(to_bottom,#0a1630,#0d1d3d)] p-6 text-center"
     >
+      {ESTRELLAS.map(([x, y, retraso], i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          className="star-twinkle absolute h-1 w-1 rounded-full bg-amber-100"
+          style={{ left: `${x}%`, top: `${y}%`, "--twinkle-duration": "2.6s", "--twinkle-delay": `${retraso}s` } as CSSProperties}
+        />
+      ))}
       <Trineo />
       <Sobre />
+      <Chispas />
+      <RutaAlPolo paso={paso} ciudad={ciudad} />
       <div className="relative z-10">
         <p key={paso} className="mensaje-espera font-serif text-lg font-bold text-amber-200">
           {mensaje.titulo}

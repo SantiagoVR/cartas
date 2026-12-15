@@ -16,6 +16,7 @@ import { BotonLuces, MarcoDeLuces, TiraDeLuces, useModoLuces } from "@/component
 import { Postal } from "@/components/Postal";
 import { Snowfall } from "@/components/Snowfall";
 import { SobreReciente } from "@/components/SobreReciente";
+import { PieDePagina } from "@/components/TallerSanta";
 import { prefiereMenosMovimiento } from "@/hooks/useReducedMotion";
 import {
   MAX_CARTA_LENGTH,
@@ -302,7 +303,7 @@ export default function HomePage() {
       />
       <TiraDeLuces />
 
-      <main className="relative z-10 mx-auto max-w-6xl px-6 pt-12 pb-48 sm:px-6 sm:pb-60 lg:px-8 lg:pt-14 lg:pb-72">
+      <main className="relative z-10 mx-auto max-w-6xl px-6 pt-12 pb-56 sm:px-6 sm:pb-72 lg:px-8 lg:pt-14 lg:pb-80">
         {/* Encabezado */}
         <header className="animate-fade-up print-hide mb-8 text-center lg:mb-10">
           <HeaderGarland />
@@ -606,7 +607,7 @@ export default function HomePage() {
               hidden={tabActiva !== "postal"}
             >
               {enviando ? (
-                <EscenaEnvio />
+                <EscenaEnvio ciudad={ciudad} />
               ) : postalActual ? (
                 <Postal
                   key={`${postalActual.id}-${postalNueva ? "nueva" : "vista"}`}
@@ -692,6 +693,7 @@ export default function HomePage() {
       </main>
 
       <Paisaje />
+      <PieDePagina />
 
       {/* Cambia la animación de las luces */}
       <BotonLuces modo={modoLuces} onCambiar={siguienteModoLuces} />

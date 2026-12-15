@@ -43,7 +43,17 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - **Tu carta para Santa** (`textarea` con aspecto de papel de carta: renglones, margen rojo y letra manuscrita; contador en vivo hasta `500` caracteres)
 - **11 chips de sugerencias rápidas** para rellenar o complementar el texto de la carta con un clic; se mecen como esferas navideñas al pasar el cursor. Cada una lleva a un Santa distinto: diez cubren los 10 temas que detecta `santa.ts` (salud, familia, Rodolfo, bondad, comida, juguetes, mascotas, escuela, recuerdo y generosidad), y "Gracias, Santa" no tiene tema, así que muestra al Santa clásico. Viven en `src/lib/sugerencias.ts`, cada una con los temas que debe activar; `npm test` falla si un texto deja de activarlos.
 - Botón **"Enviar carta al Polo Norte"** con validación en cliente y servidor (misma función `validarCarta` de `src/lib/cartas.ts`).
-- Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre sale volando y el trineo cruza el cielo. Dura al menos 2.6 s para que se vea completa.
+- Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre despega entre destellos de colores y el trineo cruza un cielo con estrellas que titilan. Dura al menos 2.6 s para que se vea completa.
+- Después aparece un **mapa de la ruta** de la ciudad escrita en el formulario al Polo Norte: el sobre avanza por el camino dorado a medida que cambian los mensajes de espera (12 %, 42 %, 72 % y 90 % del recorrido). Con «reducir movimiento» no se muestra el sobre animado y el mapa aparece directamente.
+
+### Pie de página: el taller de Santa (`src/components/TallerSanta.tsx`)
+- Escena SVG animada con CSS (clases `.ta-*`) sobre una línea de tiempo común de 12 s, para que los personajes interactúen:
+  - Un elfo sale del taller con un regalo, lo lanza al trineo y regresa; cuando el regalo cae, Santa saluda y dice «¡Jo, jo, jo!».
+  - Otro elfo le da una zanahoria a Rodolfo (nariz que brilla), que come dos veces y suelta un corazón; el elfo salta de gusto.
+  - Los renos pastan y uno da un salto; la señora Claus se asoma por la ventana redonda; un elfo martilla un trencito con chispas; a la derecha, dos elfos juegan con bolas de nieve junto a un muñeco de nieve.
+  - Las luces del alero son `.luz`, así que siguen el modo elegido con el botón 💡.
+- Las animaciones se pausan cuando la escena no está en pantalla (IntersectionObserver) y, con «reducir movimiento», los personajes quedan quietos.
+- En celular se ve la parte central (taller, Santa, trineo y renos); a los lados (poste del Polo Norte, banco de trabajo, muñeco de nieve) solo en pantallas anchas.
 
 ### Postal de Santa (`src/app/page.tsx`, `src/lib/santa.ts`, `src/lib/santaIA.ts`, `src/app/api/carta/route.ts`)
 - Al completar `POST /api/carta`, el panel derecho muestra la pestaña **"Postal de Santa"** (`Postal.tsx`): el sobre se abre, asoma la carta y aparece una tarjeta estilizada como correo aéreo navideño:
@@ -103,8 +113,9 @@ buzon/
     │   └── page.tsx           # Interfaz principal de dos paneles
     ├── components/
     │   ├── CuentaRegresiva.tsx # Días para Nochebuena
-    │   ├── EscenaEnvio.tsx    # Animación del sobre y el trineo al enviar
-    │   ├── Escenario.tsx      # Aurora boreal y paisaje con profundidad
+    │   ├── EscenaEnvio.tsx    # Envío: sobre, destellos, trineo y mapa de la ruta
+    │   ├── Escenario.tsx      # Aurora boreal y paisaje (montañas, colinas y pinos)
+    │   ├── TallerSanta.tsx    # Pie de página: taller de Santa con elfos, renos y Santa animados
     │   ├── FestiveIcons.tsx   # Guirnalda, sello de cera y nieve acumulada (SVG)
     │   ├── Luces.tsx          # Tira de luces, modos de animación y botón para cambiarlos
     │   ├── Postal.tsx         # Postal: apertura, escritura, firma, imprimir/descargar/compartir
@@ -142,6 +153,8 @@ buzon/
    npm run dev
    ```
 3. Abrir `http://localhost:3000` en el navegador.
+
+> **Windows:** si la terminal abre el proyecto como `c:\...` (minúscula, como la de VS Code), `next dev` puede fallar al recargar con *"Could not find the module … in the React Client Manifest"* (y Vitest con *"failed to find the runner"*). Es el mismo problema de la letra de unidad: abre la terminal en `C:\Users\...` (mayúscula) o usa `cd C:/Users/Omega/Proyectos/buzon` antes de `npm run dev`. `npm test` ya lo corrige solo.
 
 Para probar el build de producción tal como corre en el contenedor (`standalone`):
 ```bash
