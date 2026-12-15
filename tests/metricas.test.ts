@@ -116,7 +116,7 @@ describe("resumirMetricas", () => {
     },
     {
       timestamp: "2026-12-11T19:00:00Z",
-      jsonPayload: { metrica: "carta_enviada", temas: [], santa: "clasico", dispositivo: "escritorio", longitud: "larga" },
+      jsonPayload: { metrica: "carta_enviada", temas: [], santa: "clasico", origen: "plantilla", respaldo: "tiempo", dispositivo: "escritorio", longitud: "larga" },
     },
     { jsonPayload: { metrica: "carta_rechazada", motivo: "limite" } },
     { jsonPayload: { metrica: "postal_descargada" } },
@@ -134,6 +134,7 @@ describe("resumirMetricas", () => {
     expect(Object.keys(r.porTema)[0]).toBe("familia");
     expect(r.porSanta).toEqual({ doctor: 1, familia: 1, clasico: 1 });
     expect(r.porOrigen).toEqual({ plantilla: 2, ia: 1 });
+    expect(r.porRespaldo).toEqual({ tiempo: 1 });
     expect(r.porDispositivo).toEqual({ movil: 2, escritorio: 1 });
     expect(r.porLongitud).toEqual({ media: 1, corta: 1, larga: 1 });
     expect(r.porDia).toEqual({ "2026-12-10": 1, "2026-12-11": 2 });

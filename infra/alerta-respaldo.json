@@ -1,0 +1,30 @@
+{
+  "displayName": "Buzón de Santa: Gemini está fallando",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "subject": "Buzón de Santa: muchas cartas se están respondiendo con plantilla",
+    "content": "En los últimos 10 minutos, 3 o más cartas se respondieron con una plantilla porque Gemini no contestó bien. Las personas siguen recibiendo su postal, pero sin respuesta personalizada.\n\n**Motivos** (etiqueta `motivo` de la métrica):\n- `error`: Vertex AI devolvió un error (cuota agotada, permisos, modelo retirado o caído).\n- `tiempo`: Gemini tardó más de 20 s.\n- `corte`: la respuesta se cortó (por ejemplo `MAX_TOKENS`).\n- `bloqueo`: los filtros de seguridad bloquearon la respuesta.\n- `vacio`: Gemini devolvió texto vacío.\n\n**Qué revisar:** `npm run metricas -- 1` y los errores del servicio `buzon-de-santa` en Cloud Logging (busca \"Error al generar la respuesta con Gemini\")."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "3 o más respuestas de respaldo en 10 minutos (sin contar el tope diario)",
+      "conditionThreshold": {
+        "filter": "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/buzon_respuestas_respaldo\" AND metric.label.motivo != \"tope_diario\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 2,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "alertStrategy": { "autoClose": "1800s" },
+  "enabled": true
+}

@@ -28,6 +28,7 @@ export function resumirMetricas(entradas, zonaHoraria) {
     porTema: {},
     porSanta: {},
     porOrigen: {},
+    porRespaldo: {},
     porDispositivo: {},
     porLongitud: {},
     porDia: {},
@@ -48,6 +49,7 @@ export function resumirMetricas(entradas, zonaHoraria) {
         for (const tema of temas) contar(resumen.porTema, String(tema));
         contar(resumen.porSanta, String(datos.santa ?? "desconocido"));
         contar(resumen.porOrigen, String(datos.origen ?? "plantilla"));
+        if (datos.origen === "plantilla" && datos.respaldo) contar(resumen.porRespaldo, String(datos.respaldo));
         contar(resumen.porDispositivo, String(datos.dispositivo ?? "desconocido"));
         contar(resumen.porLongitud, String(datos.longitud ?? "desconocida"));
         if (entrada.timestamp) {
@@ -76,6 +78,7 @@ export function resumirMetricas(entradas, zonaHoraria) {
     porTema: ordenar(resumen.porTema),
     porSanta: ordenar(resumen.porSanta),
     porOrigen: ordenar(resumen.porOrigen),
+    porRespaldo: ordenar(resumen.porRespaldo),
     porDispositivo: ordenar(resumen.porDispositivo),
     porLongitud: ordenar(resumen.porLongitud),
     porDia: Object.fromEntries(Object.entries(resumen.porDia).sort(([a], [b]) => a.localeCompare(b))),

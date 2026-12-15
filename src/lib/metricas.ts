@@ -16,6 +16,9 @@ export type Dispositivo = "movil" | "tableta" | "escritorio" | "bot" | "desconoc
 
 export type RangoLongitud = "corta" | "media" | "larga";
 
+/** Por qué se usó la plantilla en lugar de Gemini. */
+export type MotivoRespaldo = "tope_diario" | "tiempo" | "error" | "corte" | "bloqueo" | "vacio";
+
 export type MotivoRechazo = "limite" | "tamano" | "json" | "validacion" | "error";
 
 export type Metrica =
@@ -27,6 +30,8 @@ export type Metrica =
       estilo: number;
       /** "ia" si la escribió Gemini, "plantilla" si se usó la respuesta de respaldo. */
       origen: "ia" | "plantilla";
+      /** Solo cuando origen es "plantilla". */
+      respaldo?: MotivoRespaldo;
       longitud: RangoLongitud;
       dispositivo: Dispositivo;
     }

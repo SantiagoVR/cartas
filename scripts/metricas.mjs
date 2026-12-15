@@ -70,6 +70,7 @@ tabla("Cartas por día", r.porDia);
 tabla("Temas (una carta puede tener hasta 2)", r.porTema);
 tabla("Santa que firmó", r.porSanta);
 tabla("Quién escribió la respuesta (ia = Gemini)", r.porOrigen);
+tabla("Por qué se usó la plantilla", r.porRespaldo);
 tabla("Dispositivo", r.porDispositivo);
 tabla("Longitud de la carta", r.porLongitud);
 tabla("Sugerencias rápidas usadas", r.sugerencias);

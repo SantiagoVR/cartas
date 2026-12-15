@@ -11,10 +11,12 @@ import {
   registrarMetrica,
   tipoDispositivo,
   type MotivoRechazo,
+  type MotivoRespaldo,
 } from "@/lib/metricas";
 import { santaDe } from "@/lib/postal";
 import { obtenerIpCliente, verificarLimite } from "@/lib/rateLimit";
 import { INSTRUCCIONES_SANTA, limpiarRespuestaIA, mensajeCarta } from "@/lib/santaIA";
+import { reservarLlamadaGemini } from "@/lib/topeGemini";
 
 /** Modelo de Gemini que escribe las respuestas de Santa. */
 const MODELO_GEMINI = "gemini-3.8-flash";
@@ -39,11 +41,25 @@ function obtenerClienteGemini(): GoogleGenAI {
   return clienteGemini;
 }
 
+type ResultadoGemini = { texto: string } | { respaldo: MotivoRespaldo };
+
+/** Motivos de corte que se deben a los filtros de seguridad de Gemini. */
+const MOTIVOS_BLOQUEO = new Set<string>([
+  FinishReason.SAFETY,
+  FinishReason.BLOCKLIST,
+  FinishReason.PROHIBITED_CONTENT,
+  FinishReason.SPII,
+  FinishReason.RECITATION,
+]);
+
 /**
- * Pide a Gemini la respuesta de Santa. Devuelve null si falla, tarda demasiado,
- * se corta o lo bloquean los filtros de seguridad: en ese caso se usa la plantilla.
+ * Pide a Gemini la respuesta de Santa. Si se alcanzó el tope diario, falla,
+ * tarda demasiado, se corta o lo bloquean los filtros de seguridad, devuelve
+ * el motivo y se usa una plantilla.
  */
-async function escribirConGemini(datos: CartaInput): Promise<string | null> {
+async function escribirConGemini(datos: CartaInput): Promise<ResultadoGemini> {
+  if (!reservarLlamadaGemini()) return { respaldo: "tope_diario" };
+
   try {
     const resultado = await obtenerClienteGemini().models.generateContent({
       model: MODELO_GEMINI,
@@ -62,13 +78,20 @@ async function escribirConGemini(datos: CartaInput): Promise<string | null> {
     const motivo = resultado.candidates?.[0]?.finishReason;
     if (motivo !== FinishReason.STOP) {
       console.warn(`Gemini no terminó la respuesta (${motivo ?? "sin candidatos"}); se usa una plantilla.`);
-      return null;
+      return { respaldo: motivo && MOTIVOS_BLOQUEO.has(motivo) ? "bloqueo" : "corte" };
     }
-    return limpiarRespuestaIA(resultado.text);
+    const texto = limpiarRespuestaIA(resultado.text);
+    return texto ? { texto } : { respaldo: "vacio" };
   } catch (err) {
     // No se registra el contenido de la carta, solo el error.
-    console.error("Error al generar la respuesta con Gemini; se usa una plantilla:", err instanceof Error ? err.message : err);
-    return null;
+    console.error(
+      "Error al generar la respuesta con Gemini; se usa una plantilla:",
+      err instanceof Error ? err.message : err
+    );
+    // Al vencer abortSignal, el SDK lanza una DOMException "AbortError".
+    const nombre = (err as { name?: unknown } | null)?.name;
+    const esTiempo = nombre === "AbortError" || nombre === "TimeoutError";
+    return { respaldo: esTiempo ? "tiempo" : "error" };
   }
 }
 
@@ -195,8 +218,8 @@ export async function POST(request: Request) {
     // La plantilla aporta los temas (Santa ilustrado y sello), el estilo de la postal
     // y el texto de respaldo si Gemini no responde.
     const plantilla = generarRespuesta(validacion.datos);
-    const textoIA = await escribirConGemini(validacion.datos);
-    const respuesta = textoIA ? { ...plantilla, texto: textoIA } : plantilla;
+    const gemini = await escribirConGemini(validacion.datos);
+    const respuesta = "texto" in gemini ? { ...plantilla, texto: gemini.texto } : plantilla;
     const registro = guardarCarta(validacion.datos, respuesta);
 
     registrarMetrica({
@@ -205,7 +228,9 @@ export async function POST(request: Request) {
       tema_principal: respuesta.temas[0] ?? "ninguno",
       santa: santaDe(registro).variante,
       estilo: respuesta.estilo,
-      origen: textoIA ? "ia" : "plantilla",
+      ...("texto" in gemini
+        ? { origen: "ia" as const }
+        : { origen: "plantilla" as const, respaldo: gemini.respaldo }),
       longitud: rangoLongitud(validacion.datos.carta.length),
       dispositivo,
     });

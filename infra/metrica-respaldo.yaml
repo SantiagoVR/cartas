@@ -1,0 +1,21 @@
+# Métrica basada en registros: cuenta las cartas que se respondieron con una
+# plantilla en lugar de Gemini, con el motivo como etiqueta.
+# Crear:      gcloud logging metrics create buzon_respuestas_respaldo --config-from-file=infra/metrica-respaldo.yaml --project carta-santa-026
+# Actualizar: gcloud logging metrics update buzon_respuestas_respaldo --config-from-file=infra/metrica-respaldo.yaml --project carta-santa-026
+description: Cartas del Buzón de Santa respondidas con plantilla en lugar de Gemini (etiqueta motivo).
+filter: >-
+  resource.type="cloud_run_revision"
+  AND resource.labels.service_name="buzon-de-santa"
+  AND jsonPayload.metrica="carta_enviada"
+  AND jsonPayload.origen="plantilla"
+labelExtractors:
+  motivo: EXTRACT(jsonPayload.respaldo)
+metricDescriptor:
+  metricKind: DELTA
+  valueType: INT64
+  unit: "1"
+  displayName: Respuestas de respaldo del Buzón de Santa
+  labels:
+    - key: motivo
+      valueType: STRING
+      description: tope_diario, tiempo, error, corte, bloqueo o vacio

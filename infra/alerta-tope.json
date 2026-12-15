@@ -1,0 +1,30 @@
+{
+  "displayName": "Buzón de Santa: se alcanzó el tope diario de Gemini",
+  "documentation": {
+    "mimeType": "text/markdown",
+    "subject": "Buzón de Santa: se alcanzó el tope diario de llamadas a Gemini",
+    "content": "Se usaron las llamadas a Gemini permitidas hoy (`MAX_LLAMADAS_GEMINI_POR_DIA` en `src/lib/topeGemini.ts`). Hasta la medianoche (hora del centro de México), Santa responde con plantillas.\n\nSi el tráfico es legítimo y el presupuesto lo permite, sube el tope y vuelve a desplegar. Si parece abuso, revisa los envíos rechazados con `npm run metricas -- 1`."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Al menos una carta respondida con plantilla por el tope diario",
+      "conditionThreshold": {
+        "filter": "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/buzon_respuestas_respaldo\" AND metric.label.motivo = \"tope_diario\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "alertStrategy": { "autoClose": "86400s" },
+  "enabled": true
+}

@@ -25,6 +25,7 @@ function respuestaGemini(texto: string, finishReason = "STOP") {
 }
 import { GET, POST } from "@/app/api/carta/route";
 import { POST as POST_EVENTO } from "@/app/api/evento/route";
+import { MAX_LLAMADAS_GEMINI_POR_DIA, llamadasGeminiHoy } from "@/lib/topeGemini";
 
 const MOVIL =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
@@ -63,6 +64,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   (globalThis as { __santaCartasStore?: unknown }).__santaCartasStore = undefined;
+  (globalThis as { __santaTopeGemini?: unknown }).__santaTopeGemini = undefined;
   gemini.generateContent.mockReset();
   gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA));
 });
@@ -114,19 +116,65 @@ describe("POST /api/carta", () => {
     expect(json.respuesta).toContain("Sofía Ramírez");
     expect(json.respuesta).toContain("Mérida");
     expect(json.respuesta).not.toBe(TEXTO_IA);
-    expect(metricas()[0]).toMatchObject({ metrica: "carta_enviada", origen: "plantilla" });
+    expect(metricas()[0]).toMatchObject({
+      metrica: "carta_enviada",
+      origen: "plantilla",
+      respaldo: "error",
+    });
   });
 
-  it.each(["SAFETY", "MAX_TOKENS"])("si Gemini termina por %s, usa una plantilla", async (motivo) => {
-    gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA, motivo));
+  it("si Gemini tarda demasiado, el motivo es «tiempo»", async () => {
+    gemini.generateContent.mockRejectedValue(
+      new DOMException("This operation was aborted", "AbortError")
+    );
+    await POST(solicitud("/api/carta", carta));
+    expect(metricas()[0]).toMatchObject({ origen: "plantilla", respaldo: "tiempo" });
+  });
+
+  it.each([
+    ["SAFETY", "bloqueo"],
+    ["PROHIBITED_CONTENT", "bloqueo"],
+    ["MAX_TOKENS", "corte"],
+    ["OTHER", "corte"],
+  ])("si Gemini termina por %s, usa una plantilla (motivo «%s»)", async (finishReason, motivo) => {
+    gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA, finishReason));
     const json = await (await POST(solicitud("/api/carta", carta))).json();
     expect(json.respuesta).not.toBe(TEXTO_IA);
+    expect(metricas()[0]).toMatchObject({ origen: "plantilla", respaldo: motivo });
   });
 
-  it("si Gemini devuelve texto vacío, usa una plantilla", async () => {
+  it("si Gemini devuelve texto vacío, usa una plantilla (motivo «vacio»)", async () => {
     gemini.generateContent.mockResolvedValue(respuestaGemini(""));
     const json = await (await POST(solicitud("/api/carta", carta))).json();
     expect(json.respuesta).toContain("Sofía Ramírez");
+    expect(metricas()[0]).toMatchObject({ origen: "plantilla", respaldo: "vacio" });
+  });
+
+  it("al llegar al tope diario deja de llamar a Gemini y usa plantillas", async () => {
+    // Simula que ya se usaron todas las llamadas de hoy menos una.
+    (globalThis as { __santaTopeGemini?: unknown }).__santaTopeGemini = undefined;
+    await POST(solicitud("/api/carta", carta));
+    const contador = (globalThis as unknown as { __santaTopeGemini: { usadas: number } })
+      .__santaTopeGemini;
+    contador.usadas = MAX_LLAMADAS_GEMINI_POR_DIA - 1;
+    gemini.generateContent.mockClear();
+
+    const ultima = await (await POST(solicitud("/api/carta", carta))).json();
+    expect(ultima.respuesta).toBe(TEXTO_IA);
+    expect(gemini.generateContent).toHaveBeenCalledTimes(1);
+
+    const res = await POST(solicitud("/api/carta", carta));
+    expect(res.status).toBe(201);
+    expect((await res.json()).respuesta).not.toBe(TEXTO_IA);
+    expect(gemini.generateContent).toHaveBeenCalledTimes(1);
+    expect(llamadasGeminiHoy()).toBe(MAX_LLAMADAS_GEMINI_POR_DIA);
+    expect(metricas().at(-1)).toMatchObject({ origen: "plantilla", respaldo: "tope_diario" });
+  });
+
+  it("la métrica de una respuesta de Gemini no lleva motivo de respaldo", async () => {
+    await POST(solicitud("/api/carta", carta));
+    expect(metricas()[0]).toMatchObject({ origen: "ia" });
+    expect(metricas()[0]).not.toHaveProperty("respaldo");
   });
 
   it("no llama a Gemini si la carta no es válida", async () => {

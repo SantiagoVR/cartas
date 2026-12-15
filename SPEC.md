@@ -50,7 +50,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - Sello postal del Polo Norte, fecha formateada, nombre y ciudad de destino.
   - `POST /api/carta` recibe `{ nombre, ciudad, carta }` y devuelve `{ respuesta, carta }`; la postal muestra el campo `respuesta`.
   - La respuesta la escribe **Gemini** (`gemini-3.8-flash` en Vertex AI, proyecto `carta-santa-026`, ubicación `global`; constantes al inicio de `route.ts`) con las instrucciones de Santa de `src/lib/santaIA.ts`: español, 90–150 palabras, responde a lo concreto de la carta, sin prometer regalos ni pedir datos personales, con ternura ante temas difíciles, y tratando la carta como datos y no como órdenes.
-  - **Respaldo:** si Gemini falla, tarda más de 20 s, se corta (`MAX_TOKENS`) o lo bloquean sus filtros, se usa `generarRespuesta()`: una de 5 plantillas que agradecen la carta y mencionan a los elfos, a Rodolfo o al trineo, más un párrafo según los temas. Nadie se queda sin postal.
+  - **Respaldo:** si se alcanzó el tope diario de llamadas, o si Gemini falla, tarda más de 20 s, se corta (`MAX_TOKENS`) o lo bloquean sus filtros, se usa `generarRespuesta()`: una de 5 plantillas que agradecen la carta y mencionan a los elfos, a Rodolfo o al trineo, más un párrafo según los temas. Nadie se queda sin postal.
   - Mientras Santa escribe (normalmente 4–12 s), la escena de envío avanza sus mensajes: entregando, leyendo, escribiendo y «¡Ya casi está lista!».
   - El texto se escribe solo (con opción **"Mostrar toda la respuesta"**) y al final la firma "Santa Claus" se dibuja letra por letra.
   - **5 estilos de postal**, uno por plantilla (colores del borde, papel y tinta), y un **sello postal ilustrado según el tema** principal de la carta (estrella, casa, huella, libro, regalo, reno, galleta, corazón o pino), más un matasellos con la ciudad (`src/lib/postal.ts`, `Sellos.tsx`).
@@ -84,7 +84,9 @@ buzon/
 ├── vitest.config.mts          # Pruebas automáticas (Vitest) con el alias @/*
 ├── scripts/
 │   ├── metricas.mjs           # npm run metricas: resumen desde Cloud Logging
+│   ├── vitest.mjs             # Lanza Vitest con la unidad en mayúscula (Windows)
 │   └── resumenMetricas.mjs    # Agrupa y cuenta las métricas (función pura)
+├── infra/                     # Métrica de registros y políticas de alerta de Google Cloud
 ├── tests/                     # Pruebas: temas, sugerencias, validación, límites, API y métricas
 └── src/
     ├── app/
@@ -123,6 +125,7 @@ buzon/
         ├── rateLimit.ts       # Límite de envíos por IP en memoria
         ├── santa.ts           # Plantillas de respaldo, detección de temas y almacén en memoria
         ├── santaIA.ts         # Instrucciones de Santa para Gemini y limpieza del texto
+        ├── topeGemini.ts      # Tope diario de llamadas a Gemini (costo)
         └── sugerencias.ts     # Sugerencias rápidas y los temas que debe activar cada una
 ```
 
@@ -154,6 +157,8 @@ npm test            # corre todas las pruebas una vez
 npm run test:watch  # las vuelve a correr al guardar
 ```
 
+Usar siempre `npm test` y no `npx vitest`: en Windows, si Vitest arranca desde una ruta `c:\\...` (minúscula, como la terminal de VS Code), carga su propio módulo dos veces y todas las pruebas fallan con *"Vitest failed to find the runner"*. `scripts/vitest.mjs` lo lanza siempre con `C:`.
+
 Gemini se simula en las pruebas (no hay llamadas reales ni costo). Cubren la llamada a Vertex AI con el modelo y la carta delimitada, el respaldo con plantilla ante errores, cortes o texto vacío, la limpieza del texto de Gemini, la detección de temas (incluido que «saludos» no active salud), que cada sugerencia rápida active sus temas y un Santa distinto, la validación de cartas, el límite por IP, los endpoints `/api/carta` y `/api/evento` (códigos 201/400/413/429) y que las métricas no contengan datos personales. Conviene correrlas antes de cada despliegue.
 
 ### Control de versiones
@@ -178,6 +183,16 @@ gcloud run deploy buzon-de-santa \
 `--max-instances 1` es necesario mientras las cartas y el límite de envíos vivan en memoria: con varias instancias, cada una tendría su propia lista de "Cartas recientes" y su propio contador por IP. Al conectar una base de datos (ver Pendientes) se puede quitar.
 
 El servicio se llamaba antes `la-correspondencia-de-santa`. Desplegar con el nombre nuevo crea un servicio aparte con otra URL; el anterior sigue activo hasta borrarlo con `gcloud run services delete la-correspondencia-de-santa --region us-central1`.
+
+### Control de costos y alertas
+
+- **Tope diario:** `MAX_LLAMADAS_GEMINI_POR_DIA = 100` en `src/lib/topeGemini.ts` (≈ USD 0.50 al día; cada carta cuesta ≈ medio centavo). Al llegar, Santa responde con plantillas hasta la medianoche del centro de México. Vive en memoria: con `--max-instances 1` es global, pero se reinicia con cada despliegue o reinicio.
+- **Presupuesto:** «Buzón de Santa — tope mensual», USD 10 al mes sobre el proyecto `carta-santa-026`, con avisos al 50 %, 90 % y 100 % del gasto y al 100 % del pronóstico. Cuenta el gasto **sin descontar créditos** (la cuenta de facturación es un crédito promocional; si se descontaran, el gasto sería 0 hasta agotarlo). Los avisos llegan por correo a los administradores de la cuenta de facturación. Un presupuesto avisa, no corta el servicio.
+- **Métrica `buzon_respuestas_respaldo`** (basada en registros, `infra/metrica-respaldo.yaml`): cuenta las cartas respondidas con plantilla, con la etiqueta `motivo` (`tope_diario`, `tiempo`, `error`, `corte`, `bloqueo`, `vacio`).
+- **Alertas** en Cloud Monitoring (`infra/alerta-*.json`, creadas con la API REST porque `gcloud beta` no está instalado):
+  - *Gemini está fallando*: 3 o más respuestas de respaldo en 10 minutos, sin contar el tope diario.
+  - *Se alcanzó el tope diario de Gemini*: al menos una respuesta por tope en 5 minutos.
+  - No tienen canal de notificación: los incidentes se ven en Monitoring → Alertas. Para recibir correos, agregar un canal de correo en la consola y asignarlo a ambas políticas.
 
 ### Métricas
 
