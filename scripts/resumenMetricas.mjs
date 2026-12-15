@@ -27,6 +27,7 @@ export function resumirMetricas(entradas, zonaHoraria) {
     cartas: 0,
     porTema: {},
     porSanta: {},
+    porOrigen: {},
     porDispositivo: {},
     porLongitud: {},
     porDia: {},
@@ -46,6 +47,7 @@ export function resumirMetricas(entradas, zonaHoraria) {
         const temas = Array.isArray(datos.temas) && datos.temas.length > 0 ? datos.temas : ["ninguno"];
         for (const tema of temas) contar(resumen.porTema, String(tema));
         contar(resumen.porSanta, String(datos.santa ?? "desconocido"));
+        contar(resumen.porOrigen, String(datos.origen ?? "plantilla"));
         contar(resumen.porDispositivo, String(datos.dispositivo ?? "desconocido"));
         contar(resumen.porLongitud, String(datos.longitud ?? "desconocida"));
         if (entrada.timestamp) {
@@ -73,6 +75,7 @@ export function resumirMetricas(entradas, zonaHoraria) {
     ...resumen,
     porTema: ordenar(resumen.porTema),
     porSanta: ordenar(resumen.porSanta),
+    porOrigen: ordenar(resumen.porOrigen),
     porDispositivo: ordenar(resumen.porDispositivo),
     porLongitud: ordenar(resumen.porLongitud),
     porDia: Object.fromEntries(Object.entries(resumen.porDia).sort(([a], [b]) => a.localeCompare(b))),

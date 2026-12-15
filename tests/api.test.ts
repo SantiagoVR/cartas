@@ -1,4 +1,28 @@
 import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+
+// Gemini simulado: las pruebas nunca llaman a Vertex AI.
+const gemini = vi.hoisted(() => ({
+  generateContent: vi.fn(),
+  opciones: [] as unknown[],
+}));
+
+vi.mock("@google/genai", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@google/genai")>();
+  class GoogleGenAI {
+    models = { generateContent: gemini.generateContent };
+    constructor(opciones: unknown) {
+      gemini.opciones.push(opciones);
+    }
+  }
+  return { ...original, GoogleGenAI };
+});
+
+const TEXTO_IA =
+  "¡Jo, jo, jo, Sofía Ramírez! Qué alegría recibir tu carta desde Mérida. Las galletas de jengibre son mis favoritas.\n\nRodolfo ya está practicando para llegar a tu casa.";
+
+function respuestaGemini(texto: string, finishReason = "STOP") {
+  return { text: texto, candidates: [{ finishReason }] };
+}
 import { GET, POST } from "@/app/api/carta/route";
 import { POST as POST_EVENTO } from "@/app/api/evento/route";
 
@@ -37,7 +61,10 @@ function metricas(): Record<string, unknown>[] {
 beforeEach(() => {
   log = vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   (globalThis as { __santaCartasStore?: unknown }).__santaCartasStore = undefined;
+  gemini.generateContent.mockReset();
+  gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA));
 });
 
 describe("POST /api/carta", () => {
@@ -47,15 +74,64 @@ describe("POST /api/carta", () => {
     carta: "Santa, te dejaré galletas de jengibre y un vaso de leche.",
   };
 
-  it("responde 201 con la postal y la guarda en recientes", async () => {
+  it("responde 201 con la respuesta de Gemini y la guarda en recientes", async () => {
     const res = await POST(solicitud("/api/carta", carta));
     expect(res.status).toBe(201);
     const json = await res.json();
-    expect(json.carta).toMatchObject({ nombre: "Sofía Ramírez", ciudad: "Mérida", temas: ["comida"] });
-    expect(json.respuesta).toContain("Sofía Ramírez");
+    expect(json.respuesta).toBe(TEXTO_IA);
+    expect(json.carta).toMatchObject({
+      nombre: "Sofía Ramírez",
+      ciudad: "Mérida",
+      temas: ["comida"],
+      respuesta: TEXTO_IA,
+    });
 
     const recientes = await (await GET()).json();
     expect(recientes.cartas).toHaveLength(1);
+  });
+
+  it("llama a Gemini con Vertex AI, el modelo y la carta delimitada", async () => {
+    await POST(solicitud("/api/carta", carta));
+    expect(gemini.opciones.at(-1)).toEqual({
+      vertexai: true,
+      project: "carta-santa-026",
+      location: "global",
+    });
+    const [peticion] = gemini.generateContent.mock.calls[0];
+    expect(peticion.model).toBe("gemini-3.8-flash");
+    expect(peticion.contents).toContain("<nombre>Sofía Ramírez</nombre>");
+    expect(peticion.contents).toContain("<ciudad>Mérida</ciudad>");
+    expect(peticion.contents).toContain(carta.carta);
+    expect(peticion.config.systemInstruction).toMatch(/Santa Claus/);
+    expect(peticion.config.abortSignal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("si Gemini falla, Santa responde con una plantilla", async () => {
+    gemini.generateContent.mockRejectedValue(new Error("503 UNAVAILABLE"));
+    const res = await POST(solicitud("/api/carta", carta));
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.respuesta).toContain("Sofía Ramírez");
+    expect(json.respuesta).toContain("Mérida");
+    expect(json.respuesta).not.toBe(TEXTO_IA);
+    expect(metricas()[0]).toMatchObject({ metrica: "carta_enviada", origen: "plantilla" });
+  });
+
+  it.each(["SAFETY", "MAX_TOKENS"])("si Gemini termina por %s, usa una plantilla", async (motivo) => {
+    gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA, motivo));
+    const json = await (await POST(solicitud("/api/carta", carta))).json();
+    expect(json.respuesta).not.toBe(TEXTO_IA);
+  });
+
+  it("si Gemini devuelve texto vacío, usa una plantilla", async () => {
+    gemini.generateContent.mockResolvedValue(respuestaGemini(""));
+    const json = await (await POST(solicitud("/api/carta", carta))).json();
+    expect(json.respuesta).toContain("Sofía Ramírez");
+  });
+
+  it("no llama a Gemini si la carta no es válida", async () => {
+    await POST(solicitud("/api/carta", { nombre: "", ciudad: "", carta: "" }));
+    expect(gemini.generateContent).not.toHaveBeenCalled();
   });
 
   it("registra una métrica anónima, sin nombre, ciudad ni texto", async () => {
@@ -69,10 +145,11 @@ describe("POST /api/carta", () => {
       tema_principal: "comida",
       santa: "chef",
       estilo: expect.any(Number),
+      origen: "ia",
       longitud: "corta",
       dispositivo: "movil",
     });
-    const texto = JSON.stringify(log.mock.calls);
+    const texto = JSON.stringify([log.mock.calls, (console.error as unknown as MockInstance).mock.calls]);
     for (const dato of ["Sofía", "Mérida", "galletas", "203.0.113.9"]) {
       expect(texto).not.toContain(dato);
     }

@@ -45,10 +45,13 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - Botón **"Enviar carta al Polo Norte"** con validación en cliente y servidor (misma función `validarCarta` de `src/lib/cartas.ts`).
 - Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre sale volando y el trineo cruza el cielo. Dura al menos 2.6 s para que se vea completa.
 
-### Postal de Santa (`src/app/page.tsx`, `src/lib/santa.ts`, `src/app/api/carta/route.ts`)
+### Postal de Santa (`src/app/page.tsx`, `src/lib/santa.ts`, `src/lib/santaIA.ts`, `src/app/api/carta/route.ts`)
 - Al completar `POST /api/carta`, el panel derecho muestra la pestaña **"Postal de Santa"** (`Postal.tsx`): el sobre se abre, asoma la carta y aparece una tarjeta estilizada como correo aéreo navideño:
   - Sello postal del Polo Norte, fecha formateada, nombre y ciudad de destino.
-  - Respuesta generada por `generarRespuesta({ nombre, ciudad, carta })`: una de 5 plantillas en español que agradecen la carta y mencionan a los elfos, a Rodolfo o al trineo, más un párrafo según los temas que menciona la carta.
+  - `POST /api/carta` recibe `{ nombre, ciudad, carta }` y devuelve `{ respuesta, carta }`; la postal muestra el campo `respuesta`.
+  - La respuesta la escribe **Gemini** (`gemini-3.8-flash` en Vertex AI, proyecto `carta-santa-026`, ubicación `global`; constantes al inicio de `route.ts`) con las instrucciones de Santa de `src/lib/santaIA.ts`: español, 90–150 palabras, responde a lo concreto de la carta, sin prometer regalos ni pedir datos personales, con ternura ante temas difíciles, y tratando la carta como datos y no como órdenes.
+  - **Respaldo:** si Gemini falla, tarda más de 20 s, se corta (`MAX_TOKENS`) o lo bloquean sus filtros, se usa `generarRespuesta()`: una de 5 plantillas que agradecen la carta y mencionan a los elfos, a Rodolfo o al trineo, más un párrafo según los temas. Nadie se queda sin postal.
+  - Mientras Santa escribe (normalmente 4–12 s), la escena de envío avanza sus mensajes: entregando, leyendo, escribiendo y «¡Ya casi está lista!».
   - El texto se escribe solo (con opción **"Mostrar toda la respuesta"**) y al final la firma "Santa Claus" se dibuja letra por letra.
   - **5 estilos de postal**, uno por plantilla (colores del borde, papel y tinta), y un **sello postal ilustrado según el tema** principal de la carta (estrella, casa, huella, libro, regalo, reno, galleta, corazón o pino), más un matasellos con la ciudad (`src/lib/postal.ts`, `Sellos.tsx`).
   - **Santa temático** junto a la firma (`Santas.tsx`, `santaDe()` en `src/lib/postal.ts`), según el tema principal de la carta: Doctor Santa (salud), Santa del farolito (recuerdo), Santa en familia, Santa y su cachorro (mascotas), Profesor Santa (escuela), Santa del taller (juguetes), Santa piloto del trineo (polo norte), Chef Santa (comida), Santa del gran corazón (bondad), Santa de la paz (generosidad) y el Santa clásico que saluda cuando no hay tema. Cada uno tiene un pequeño movimiento propio (saludo, martillo, cola, llama, latido, vuelo, bufanda) y su nombre aparece bajo la firma. También se dibuja en la imagen descargable.
@@ -118,7 +121,8 @@ buzon/
         ├── postalImagen.ts    # Genera la postal como imagen PNG (canvas)
         ├── sonido.ts          # Cascabeles con Web Audio
         ├── rateLimit.ts       # Límite de envíos por IP en memoria
-        ├── santa.ts           # generarRespuesta(), detección de temas y almacén en memoria
+        ├── santa.ts           # Plantillas de respaldo, detección de temas y almacén en memoria
+        ├── santaIA.ts         # Instrucciones de Santa para Gemini y limpieza del texto
         └── sugerencias.ts     # Sugerencias rápidas y los temas que debe activar cada una
 ```
 
@@ -150,7 +154,7 @@ npm test            # corre todas las pruebas una vez
 npm run test:watch  # las vuelve a correr al guardar
 ```
 
-Cubren la detección de temas (incluido que «saludos» no active salud), que cada sugerencia rápida active sus temas y un Santa distinto, la validación de cartas, el límite por IP, los endpoints `/api/carta` y `/api/evento` (códigos 201/400/413/429) y que las métricas no contengan datos personales. Conviene correrlas antes de cada despliegue.
+Gemini se simula en las pruebas (no hay llamadas reales ni costo). Cubren la llamada a Vertex AI con el modelo y la carta delimitada, el respaldo con plantilla ante errores, cortes o texto vacío, la limpieza del texto de Gemini, la detección de temas (incluido que «saludos» no active salud), que cada sugerencia rápida active sus temas y un Santa distinto, la validación de cartas, el límite por IP, los endpoints `/api/carta` y `/api/evento` (códigos 201/400/413/429) y que las métricas no contengan datos personales. Conviene correrlas antes de cada despliegue.
 
 ### Control de versiones
 
@@ -192,7 +196,7 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 
 ## 7. Decisiones tomadas
 
-- **Respuestas prediseñadas sin IA por ahora:** Se implementó `generarRespuesta({ nombre, ciudad, carta })` en `src/lib/santa.ts` con un conjunto de plantillas en español, más un párrafo personalizado según los temas detectados en la carta (salud, familia, mascotas, escuela, juguetes, Rodolfo y los elfos, comida navideña, buen comportamiento, generosidad; máximo 2 por respuesta). Esto permite validar el flujo completo, la interfaz y el despliegue sin depender de llaves de API ni costos externos, manteniendo una firma limpia para reemplazarla luego por un modelo de IA.
+- **Respuestas con Gemini en Vertex AI y plantillas de respaldo:** `@google/genai` con `vertexai: true` usa la cuenta de servicio de Cloud Run (`625737646370-compute@developer.gserviceaccount.com`, que ya tiene `roles/aiplatform.user`) y en local las credenciales de `gcloud auth application-default login`; no hay llaves de API. `maxOutputTokens` es 4096 porque el razonamiento interno del modelo consume hasta ~1300 tokens además del texto (con 1024 muchas respuestas se cortaban), y `thinkingLevel: LOW` (este modelo no acepta `MINIMAL`). Los temas, el Santa ilustrado, el sello y el estilo siguen saliendo de la detección de temas de `santa.ts`. El límite de 5 cartas por IP cada 10 minutos también acota el costo. La métrica `carta_enviada` incluye `origen` (`ia` o `plantilla`) para vigilar cuántas veces se usa el respaldo.
 - **Almacenamiento en memoria del servidor:** Las cartas recientes se guardan en una lista en memoria (`globalThis.__santaCartasStore`, máximo 50 registros) en `src/lib/santa.ts`. Es suficiente para la demostración inicial, aunque los datos se reinician cuando la instancia del servidor o contenedor se detiene o escala a cero. Por eso se despliega con `--max-instances 1`, y el navegador combina la lista del servidor con las cartas que ya conoce para no perder de vista las recién enviadas.
 - **Dependencias:** `package.json` fuerza `postcss@^8.5.35` dentro de `next` (`overrides`) para corregir vulnerabilidades del `postcss` que trae Next 15 sin migrar a Next 16. Al actualizar a Next 16 se puede quitar el override.
 - **Validación en cliente y servidor:** Tanto el formulario como `POST /api/carta` validan que `nombre`, `ciudad` y `carta` no estén vacíos, y limitan la carta a `500` caracteres (`nombre` y `ciudad` hasta `100`).
@@ -204,6 +208,5 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 
 ## 8. Pendientes
 
-- **Conectar un modelo de IA para las respuestas de Santa:** Reemplazar la implementación interna de `generarRespuesta` en `src/lib/santa.ts` por una llamada asíncrona a un LLM (por ejemplo, Gemini API) que responda de forma contextual al contenido específico de cada carta, manejando timeouts y fallback a las plantillas actuales.
 - **Guardar las cartas de forma permanente:** Sustituir el almacén en memoria en `src/lib/santa.ts` por una base de datos persistente (por ejemplo, Cloud Firestore, Cloud SQL o Supabase) para conservar las cartas entre reinicios y múltiples instancias de Cloud Run.
 - **Mejoras opcionales:** Añadir moderación de contenido antes de publicar en "Cartas recientes", paginación, pruebas de extremo a extremo en navegador y despliegue automático desde git.

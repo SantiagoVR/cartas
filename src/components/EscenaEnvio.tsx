@@ -1,4 +1,31 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Sobre } from "@/components/Sobre";
+
+/** Mensajes que avanzan mientras Santa (Gemini) escribe la respuesta, que puede tardar varios segundos. */
+const MENSAJES_ESPERA = [
+  {
+    desde: 0,
+    titulo: "Los elfos están entregando tu carta...",
+    detalle: "Rodolfo está iluminando el camino hacia el escritorio de Santa Claus.",
+  },
+  {
+    desde: 4000,
+    titulo: "Santa está leyendo tu carta...",
+    detalle: "Se acomodó los lentes junto a la chimenea para no perderse ni una palabra.",
+  },
+  {
+    desde: 9000,
+    titulo: "Santa está escribiendo tu respuesta...",
+    detalle: "Moja su pluma en tinta dorada y escribe con su mejor letra.",
+  },
+  {
+    desde: 15000,
+    titulo: "¡Ya casi está lista!",
+    detalle: "La señora Claus le está poniendo el sello a tu postal.",
+  },
+];
 
 /** Trineo de Santa con dos renos y una estela de destellos. */
 function Trineo() {
@@ -56,8 +83,20 @@ function Trineo() {
 /**
  * Escena mientras se envía la carta: la carta entra al sobre, se cierra,
  * cae el sello de cera, el sobre sale volando y el trineo cruza el cielo.
+ * Si la respuesta tarda, los mensajes cuentan lo que hace Santa.
  */
 export function EscenaEnvio() {
+  const [paso, setPaso] = useState(0);
+
+  useEffect(() => {
+    const temporizadores = MENSAJES_ESPERA.slice(1).map((m, i) =>
+      window.setTimeout(() => setPaso(i + 1), m.desde)
+    );
+    return () => temporizadores.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  const mensaje = MENSAJES_ESPERA[paso];
+
   return (
     <div
       role="status"
@@ -66,12 +105,10 @@ export function EscenaEnvio() {
       <Trineo />
       <Sobre />
       <div className="relative z-10">
-        <p className="font-serif text-lg font-bold text-amber-200">
-          Los elfos están entregando tu carta...
+        <p key={paso} className="mensaje-espera font-serif text-lg font-bold text-amber-200">
+          {mensaje.titulo}
         </p>
-        <p className="mt-1.5 max-w-xs text-sm text-slate-300">
-          Rodolfo está iluminando el camino hacia el escritorio de Santa Claus.
-        </p>
+        <p className="mt-1.5 min-h-[2.5rem] max-w-xs text-sm text-slate-300">{mensaje.detalle}</p>
         <div aria-hidden="true" className="mx-auto mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-slate-800">
           <div className="loading-shimmer h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-amber-400 to-transparent" />
         </div>

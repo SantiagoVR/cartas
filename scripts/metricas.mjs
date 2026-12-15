@@ -69,6 +69,7 @@ console.log(`Postales compartidas: ${r.compartidas}`);
 tabla("Cartas por día", r.porDia);
 tabla("Temas (una carta puede tener hasta 2)", r.porTema);
 tabla("Santa que firmó", r.porSanta);
+tabla("Quién escribió la respuesta (ia = Gemini)", r.porOrigen);
 tabla("Dispositivo", r.porDispositivo);
 tabla("Longitud de la carta", r.porLongitud);
 tabla("Sugerencias rápidas usadas", r.sugerencias);

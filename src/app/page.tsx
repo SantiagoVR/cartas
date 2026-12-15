@@ -33,7 +33,8 @@ import {
   tocarCascabeles,
 } from "@/lib/sonido";
 
-const REQUEST_TIMEOUT_MS = 15000;
+/** Mayor que TIEMPO_MAXIMO_GEMINI_MS (20 s) del servidor, para recibir siempre la plantilla de respaldo. */
+const REQUEST_TIMEOUT_MS = 30000;
 /** Duración mínima de la escena de envío, para que el sobre alcance a cerrarse y volar. */
 const DURACION_MINIMA_ENVIO_MS = 2600;
 
@@ -242,10 +243,11 @@ export default function HomePage() {
       const data = await parseJsonSafe<{
         error?: string;
         fieldErrors?: CartaFieldErrors;
+        respuesta?: string;
         carta?: CartaRegistro;
       }>(res);
 
-      if (!res.ok || !data?.carta) {
+      if (!res.ok || !data?.carta || !data.respuesta) {
         if (data?.fieldErrors) {
           setFieldErrors(data.fieldErrors);
         }
@@ -263,7 +265,8 @@ export default function HomePage() {
         return;
       }
 
-      const nueva = data.carta;
+      // La postal muestra el campo «respuesta» que escribió Santa (Gemini o plantilla).
+      const nueva: CartaRegistro = { ...data.carta, respuesta: data.respuesta };
       await minimo;
       setPostalActual(nueva);
       setPostalNueva(true);

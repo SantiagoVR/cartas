@@ -99,6 +99,7 @@ describe("resumirMetricas", () => {
         metrica: "carta_enviada",
         temas: ["salud", "familia"],
         santa: "doctor",
+        origen: "ia",
         dispositivo: "movil",
         longitud: "media",
       },
@@ -132,6 +133,7 @@ describe("resumirMetricas", () => {
     expect(r.porTema).toEqual({ familia: 2, salud: 1, ninguno: 1 });
     expect(Object.keys(r.porTema)[0]).toBe("familia");
     expect(r.porSanta).toEqual({ doctor: 1, familia: 1, clasico: 1 });
+    expect(r.porOrigen).toEqual({ plantilla: 2, ia: 1 });
     expect(r.porDispositivo).toEqual({ movil: 2, escritorio: 1 });
     expect(r.porLongitud).toEqual({ media: 1, corta: 1, larga: 1 });
     expect(r.porDia).toEqual({ "2026-12-10": 1, "2026-12-11": 2 });

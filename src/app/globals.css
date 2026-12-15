@@ -102,6 +102,16 @@ body {
   animation: shimmerSlide 1.4s ease-in-out infinite;
 }
 
+/* Cambio de mensaje mientras Santa escribe la respuesta */
+.mensaje-espera {
+  animation: mensajeEntra 0.5s ease-out;
+}
+
+@keyframes mensajeEntra {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
 /* Barra de scroll personalizada para el tema nocturno */
 .night-scrollbar {
   scrollbar-width: thin;
@@ -417,6 +427,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mensaje-espera {
+    animation: none;
+  }
+
   .foco-cambia {
     animation: none !important;
   }

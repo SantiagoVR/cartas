@@ -25,6 +25,8 @@ export type Metrica =
       tema_principal: TemaId | "ninguno";
       santa: string;
       estilo: number;
+      /** "ia" si la escribió Gemini, "plantilla" si se usó la respuesta de respaldo. */
+      origen: "ia" | "plantilla";
       longitud: RangoLongitud;
       dispositivo: Dispositivo;
     }
