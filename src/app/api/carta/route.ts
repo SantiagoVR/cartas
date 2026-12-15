@@ -13,7 +13,7 @@ import {
   type MotivoRechazo,
   type MotivoRespaldo,
 } from "@/lib/metricas";
-import { santaDe } from "@/lib/postal";
+import { santaDe, type SantaTematico } from "@/lib/postal";
 import { obtenerIpCliente, verificarLimite } from "@/lib/rateLimit";
 import { INSTRUCCIONES_SANTA, limpiarRespuestaIA, mensajeCarta } from "@/lib/santaIA";
 import { reservarLlamadaGemini } from "@/lib/topeGemini";
@@ -57,13 +57,13 @@ const MOTIVOS_BLOQUEO = new Set<string>([
  * tarda demasiado, se corta o lo bloquean los filtros de seguridad, devuelve
  * el motivo y se usa una plantilla.
  */
-async function escribirConGemini(datos: CartaInput): Promise<ResultadoGemini> {
+async function escribirConGemini(datos: CartaInput, santa: SantaTematico): Promise<ResultadoGemini> {
   if (!reservarLlamadaGemini()) return { respaldo: "tope_diario" };
 
   try {
     const resultado = await obtenerClienteGemini().models.generateContent({
       model: MODELO_GEMINI,
-      contents: mensajeCarta(datos),
+      contents: mensajeCarta(datos, santa),
       config: {
         systemInstruction: INSTRUCCIONES_SANTA,
         temperature: 0.9,
@@ -218,7 +218,7 @@ export async function POST(request: Request) {
     // La plantilla aporta los temas (Santa ilustrado y sello), el estilo de la postal
     // y el texto de respaldo si Gemini no responde.
     const plantilla = generarRespuesta(validacion.datos);
-    const gemini = await escribirConGemini(validacion.datos);
+    const gemini = await escribirConGemini(validacion.datos, santaDe(plantilla));
     const respuesta = "texto" in gemini ? { ...plantilla, texto: gemini.texto } : plantilla;
     const registro = guardarCarta(validacion.datos, respuesta);
 

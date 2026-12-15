@@ -104,6 +104,8 @@ describe("POST /api/carta", () => {
     expect(peticion.contents).toContain("<nombre>Sofía Ramírez</nombre>");
     expect(peticion.contents).toContain("<ciudad>Mérida</ciudad>");
     expect(peticion.contents).toContain(carta.carta);
+    expect(peticion.contents).toContain("<santa_de_la_postal>Chef Santa:");
+    expect(peticion.contents).toMatch(/<inicio>Empieza .+<\/inicio>/);
     expect(peticion.config.systemInstruction).toMatch(/Santa Claus/);
     expect(peticion.config.abortSignal).toBeInstanceOf(AbortSignal);
   });
