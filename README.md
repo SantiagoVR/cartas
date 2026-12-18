@@ -1,5 +1,7 @@
 # 📮 El Buzón de Santa
 
+[![CI](https://github.com/SantiagoVR/cartas/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SantiagoVR/cartas/actions/workflows/ci.yml)
+
 Aplicación web navideña: escribes una carta a Santa con tu nombre y tu ciudad, y Santa te responde con una postal personalizada escrita por **Gemini**. Las cartas que pasan una revisión automática aparecen en «Cartas recientes» durante 10 días, solo con el nombre de pila y la ciudad.
 
 Hecha con Next.js 15, React 19 y Tailwind CSS v4. Corre en Google Cloud Run, con Vertex AI y Firestore.
