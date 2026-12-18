@@ -30,7 +30,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - **Controles flotantes** abajo a la derecha (`ControlesFlotantes.tsx`): villancicos, luces y cascabeles. En pantallas grandes van en fila; en celular se pliegan en un botón 🎄 que los abre y cierra, para no tapar la carta.
 - Botón **🎶 Villancicos** (`BotonMusica.tsx`), apagado por defecto: toca en bucle villancicos tradicionales de dominio público (Cascabeles, Noche de paz, Les deseamos feliz Navidad y Adornen los salones), sintetizados con Web Audio en `src/lib/musica.ts` (melodía con timbre de cajita musical y bajo suave; sin archivos de audio). Al sonar muestra el título y un botón ⏭ para pasar al siguiente. Se pausa mientras la pestaña está oculta. Las partituras están en `src/lib/villancicos.ts` como texto (`"E5:1 G5:1 | …"`); las pruebas comprueban que cada compás esté completo.
 - **Luces navideñas** (`Luces.tsx`): una tira de focos de colores cuelga a lo ancho de la parte superior (32 focos; 16 en celular). Los dos paneles tienen un **marco de luces** (`MarcoDeLuces`): mide el panel con `ResizeObserver` y reparte un foco cada ~44 px, numerados en el sentido del reloj para que la persecución le dé la vuelta. Por eso el espacio entre paneles es de 48 px, y el margen lateral en celular de 24 px. El botón flotante 💡, junto a la campana, cambia entre 6 modos: Centelleo, Persecución, Alternadas, Ola, Arcoíris y Fijas. El modo se aplica con `data-luces` en el contenedor de la página, y cada foco lleva la clase `.luz`. La elección se guarda en `localStorage` (`buzon:luces`). Con "reducir movimiento" las luces empiezan fijas, pero la persona puede animarlas con el botón.
-- **Microanimaciones** (todas en `globals.css`, sin librerías):
+- **Microanimaciones** (todas en CSS, en `src/styles/`, sin librerías):
   - el título entra desenfocado con las letras separadas que se juntan, una ✦ lo cruza y luego un destello dorado lo recorre de vez en cuando;
   - la cifra de la cuenta regresiva cuenta desde 0 y rebota al llegar;
   - los títulos de los paneles dibujan un subrayado dorado y los campos del formulario entran en cascada;
@@ -41,7 +41,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - el contenido aparece con una transición al cambiar de pestaña;
   - los sobres de "Cartas recientes" entran en cascada.
 
-### Formulario (`src/app/page.tsx`)
+### Formulario (`src/components/FormularioCarta.tsx`, `src/hooks/useSugerencias.ts`)
 - Diseño responsivo en dos paneles (apilado en móvil, dos columnas en escritorio).
 - Campos requeridos:
   - **Tu nombre** (`maxLength={100}`)
@@ -62,12 +62,12 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - Las animaciones se pausan cuando la escena no está en pantalla (IntersectionObserver) y, con «reducir movimiento», los personajes quedan quietos.
 - En celular se ve la parte central (taller, Santa, trineo y renos); a los lados (poste del Polo Norte, banco de trabajo, muñeco de nieve) solo en pantallas anchas.
 
-### Postal de Santa (`src/app/page.tsx`, `src/lib/santa.ts`, `src/lib/santaIA.ts`, `src/app/api/carta/route.ts`)
+### Postal de Santa (`src/app/page.tsx`, `src/components/CorreoPoloNorte.tsx`, `src/lib/santa.ts`, `src/lib/santaIA.ts`, `src/app/api/carta/route.ts`)
 - Al completar `POST /api/carta`, el panel derecho muestra la pestaña **"Postal de Santa"** (`Postal.tsx`): el sobre se abre, asoma la carta y aparece una tarjeta estilizada como correo aéreo navideño:
   - Sello postal del Polo Norte, fecha formateada, nombre y ciudad de destino.
   - `POST /api/carta` recibe `{ nombre, ciudad, carta }` y devuelve `{ respuesta, carta }`; la postal muestra el campo `respuesta`. `carta` trae `id, nombre, ciudad, respuesta, createdAt, temas, estilo` (sin el texto de la carta).
   - Después de responder, guarda la carta en **Firestore** (`src/lib/almacenCartas.ts`). Si el guardado falla o tarda más de 5 s, Santa responde igual: el error va a los logs y se registra la métrica `carta_no_guardada`.
-  - La respuesta la escribe **Gemini** (`gemini-3.8-flash` en Vertex AI, proyecto `carta-santa-026`, ubicación `global`; cliente y constantes en `src/lib/gemini.ts`, configuración en `CONFIG_SANTA`) con las instrucciones de Santa de `src/lib/santaIA.ts`: responde a lo concreto de la carta, sin prometer regalos ni pedir datos personales, con ternura ante temas difíciles, y tratando la carta como datos y no como órdenes. Además:
+  - La respuesta la escribe **Gemini** (`gemini-3.8-flash` en Vertex AI, proyecto `carta-santa-026`, ubicación `global`; valores en `src/lib/configuracion.ts`, cliente en `src/lib/gemini.ts` y configuración de la llamada en `CONFIG_SANTA`) con las instrucciones de Santa de `src/lib/santaIA.ts`: responde a lo concreto de la carta, sin prometer regalos ni pedir datos personales, con ternura ante temas difíciles, y tratando la carta como datos y no como órdenes. Además:
     - **Siempre en español**, aunque la carta esté en otro idioma, y usa el nombre de pila al menos una vez.
     - **Extensión según la carta** (`extensionRespuesta`, en la etiqueta `<extension>`): menos de 20 palabras → 60–90; hasta 50 → 90–120; más → 110–150 (sin contar la posdata).
     - **Muchos deseos:** responde a 2 o 3 concretos (primero los que no son juguetes) y menciona el resto en conjunto.
@@ -98,8 +98,8 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - la estrella que cruza el título tiene texto alternativo vacío, así que el título se lee solo como «El Buzón de Santa»;
   - al elegir una sugerencia, una región de estado siempre presente anuncia cuál se escribió y si reemplazó el texto; al deshacer, avisa que se recuperó. Mientras se escribe, la carta lleva `aria-busy`.
 
-### Cartas recientes (`src/app/page.tsx`, `src/app/api/cartas/route.ts`, `src/lib/almacenCartas.ts`)
-- Pestaña **"Cartas recientes"** alimentada por `GET /api/cartas` (`dynamic = "force-dynamic"`): las 20 cartas **publicables** más recientes de Firestore, por `createdAt` descendente (lee las últimas 100 y filtra, así no hace falta un índice compuesto).
+### Cartas recientes (`src/components/CorreoPoloNorte.tsx`, `src/hooks/useCartasRecientes.ts`, `src/app/api/cartas/route.ts`, `src/lib/almacenCartas.ts`)
+- Pestaña **"Cartas recientes"** alimentada por `GET /api/cartas` (`dynamic = "force-dynamic"`): las 20 cartas **publicables** más recientes de Firestore, por `createdAt` descendente (lee las últimas 100 y filtra, así no hace falta un índice compuesto). Cada instancia **reutiliza la lista 30 s** en memoria (`obtenerCartasRecientesEnCache`): varias visitas seguidas cuestan una sola lectura, y si llegan a la vez comparten la consulta. Al publicar una carta, esa instancia descarta su copia para que aparezca de inmediato; los errores no se guardan.
 - **Moderación antes de publicar** (`src/lib/moderacion.ts`): al recibir la carta, Gemini decide si se puede mostrar, al mismo tiempo que escribe la respuesta. También tiene segundo intento (a los 8 s; 20 s por intento), y nunca hace esperar a la persona más de 4 s después de que Santa respondió: si no termina, se cancela y la carta no se publica (motivo `tiempo`). No se publica si tiene groserías, datos personales (teléfono, dirección, escuela, nombres completos de otras personas), temas delicados (enfermedad, duelo, maltrato, separación de los papás, dinero…), spam o no tiene sentido. El nombre completo de quien escribe no impide publicar, porque solo se muestra el nombre de pila. Si Gemini falla, no termina a tiempo o se alcanza su tope diario (300), **no se publica**; la persona igual recibe su postal. Se guardan `publicable` y `moderacion` (motivo), y la métrica `carta_enviada` los incluye.
 - Devuelve solo `id, nombre, ciudad, respuesta, createdAt`, más `temas` y `estilo` para dibujar la postal igual que la original. **Nunca devuelve el texto de la carta**: la consulta ni siquiera lo lee (`select`). El `nombre` es solo el **nombre de pila** y se quitan de la respuesta los apellidos y segundos nombres (`quitarApellidos`, que distingue mayúsculas para no borrar palabras comunes). Además, Santa ya se dirige a la persona solo por su nombre de pila.
 - **Retención de 10 días** (`DIAS_RETENCION` en `src/lib/cartas.ts`): cada carta lleva `expiraEn` y una política TTL de Firestore la borra sola (puede tardar hasta un día más); mientras tanto, la lectura ya ignora las vencidas. El formulario y la pestaña lo avisan.
@@ -152,12 +152,15 @@ buzon/
     │   │       └── route.ts   # POST /api/evento: eventos anónimos del navegador
     │   ├── error.tsx          # Pantalla de error dentro de las páginas
     │   ├── global-error.tsx   # Pantalla de error si falla el layout raíz
-    │   ├── globals.css        # Estilos base, animaciones, postal e impresión
+    │   ├── globals.css        # Importa Tailwind y los estilos de src/styles/ en orden
     │   ├── icon.svg           # Ícono de la pestaña (gorro de Santa)
     │   ├── layout.tsx         # Layout raíz, fuentes y metadatos
-    │   └── page.tsx           # Interfaz principal de dos paneles
+    │   └── page.tsx           # Une los paneles y guarda el estado compartido (envío, postal, pestaña)
     ├── components/
+    │   ├── CorreoPoloNorte.tsx # Panel derecho: pestañas Postal de Santa y Cartas recientes
     │   ├── CuentaRegresiva.tsx # Días para Nochebuena
+    │   ├── Encabezado.tsx     # Título, temporada y cuenta regresiva
+    │   ├── FormularioCarta.tsx # Panel izquierdo: campos, ortografía, sugerencias y validación
     │   ├── EscenaEnvio.tsx    # Envío: sobre, destellos, trineo y mapa de la ruta
     │   ├── Escenario.tsx      # Aurora boreal y paisaje (montañas, colinas y pinos)
     │   ├── TallerSanta.tsx    # Pie de página: taller de Santa con elfos, renos y Santa animados
@@ -170,10 +173,17 @@ buzon/
     │   ├── Sobre.tsx          # Sobre reutilizable (envío y apertura)
     │   └── SobreReciente.tsx  # Carta de la lista "Cartas recientes" como sobre
     ├── hooks/
-    │   └── useReducedMotion.ts # Preferencia del sistema "reducir movimiento"
+    │   ├── useCartasRecientes.ts # Carga, recarga y agrega cartas recientes
+    │   ├── useReducedMotion.ts # Preferencia del sistema "reducir movimiento"
+    │   └── useSugerencias.ts  # Sugerencias rápidas: escribir, deshacer y anunciar
+    ├── styles/                # CSS por tema (base, luces, sobre, taller, nieve, motion…), importado en orden
     └── lib/
         ├── almacenCartas.ts   # Guardar y leer cartas en Firestore (solo servidor)
         ├── cartas.ts          # Tipos, límites y validarCarta() compartidos cliente/servidor
+        ├── configuracion.ts   # Proyecto de Google Cloud, base de Firestore, modelo y ubicación (con variables de entorno)
+        ├── gemini.ts          # Cliente de Gemini, latencia y segundo intento
+        ├── peticiones.ts      # Llamadas del navegador a /api/carta y /api/cartas
+        ├── precarga.ts        # Precarga en segundo plano de las partes diferidas
         ├── eventos.ts         # Eventos del navegador: lista permitida, validación y envío
         ├── metricas.ts        # Métricas anónimas como JSON para Cloud Logging
         ├── postal.ts          # Estilos de postal y sello según el tema
@@ -196,6 +206,15 @@ buzon/
 ---
 
 ## 5. Cómo correr en local
+
+Variables de entorno opcionales (`src/lib/configuracion.ts`), útiles para usar otro proyecto:
+
+| Variable | Por defecto |
+| --- | --- |
+| `GCP_PROYECTO` | `carta-santa-026` |
+| `FIRESTORE_BASE_DE_DATOS` | `cartas` |
+| `GEMINI_MODELO` | `gemini-3.8-flash` |
+| `GEMINI_UBICACION` | `global` |
 
 1. Instalar dependencias:
    ```bash

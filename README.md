@@ -28,7 +28,14 @@ Hecha con Next.js 15, React 19 y Tailwind CSS v4. Corre en Google Cloud Run, con
 
 No hay llaves de API: la app usa las credenciales predeterminadas (ADC) en local y la cuenta de servicio en Cloud Run.
 
-> El proyecto de Google Cloud está fijo en `src/lib/gemini.ts` y `src/lib/firestore.ts` (`carta-santa-026`). Para usar el tuyo, cambia esas constantes.
+Para usar tu propio proyecto, define estas variables de entorno (en local, en `.env.local`; en Cloud Run, con `--set-env-vars`):
+
+| Variable | Por defecto |
+| --- | --- |
+| `GCP_PROYECTO` | `carta-santa-026` |
+| `FIRESTORE_BASE_DE_DATOS` | `cartas` |
+| `GEMINI_MODELO` | `gemini-3.8-flash` |
+| `GEMINI_UBICACION` | `global` |
 
 ## En local
 
@@ -64,9 +71,10 @@ La cuenta de servicio de Cloud Run necesita `roles/aiplatform.user` y `roles/dat
 ```
 src/
 ├── app/            # Página principal y rutas /api/carta, /api/cartas, /api/ortografia, /api/evento
-├── components/     # Postal, Santas, taller, luces, nieve, controles…
-├── hooks/
-└── lib/            # Lógica: Gemini, Firestore, moderación, prompt de Santa, métricas, música…
+├── components/     # FormularioCarta, CorreoPoloNorte, Postal, Santas, taller, luces, nieve…
+├── hooks/          # useSugerencias, useCartasRecientes, useReducedMotion
+├── styles/         # CSS por tema, importado en orden desde app/globals.css
+└── lib/            # Lógica: configuración, Gemini, Firestore, moderación, prompt de Santa, métricas, música…
 tests/              # Pruebas con Vitest
 evals/              # Evaluación del prompt con Gemini real
 scripts/            # Resumen de métricas y lanzador de Vitest

@@ -5,7 +5,8 @@
  *       EVAL_REPETICIONES=3 npm run eval:santa         (cada carta 3 veces)
  *       GEMINI_UBICACION=us-central1 npm run eval:santa (probar otra ubicación)
  *
- * Requiere credenciales de gcloud (ADC) con acceso a Vertex AI en carta-santa-026.
+ * Requiere credenciales de gcloud (ADC) con acceso a Vertex AI en el proyecto de
+ * src/lib/configuracion.ts (o el de la variable GCP_PROYECTO).
  * No guarda nada en Firestore ni usa el tope diario: llama a Gemini directo con
  * la misma configuración que la ruta (CONFIG_SANTA y mensajeCarta).
  * Cada carta es una prueba: falla si la respuesta no cumple sus criterios

@@ -1,0 +1,51 @@
+/* Cartas recientes como sobres y sugerencias que se mecen. */
+
+/* ---------------------------------------------------------------
+   Cartas recientes como sobres
+   --------------------------------------------------------------- */
+.sobre-reciente {
+  position: relative;
+  background-color: #fbf3e4;
+}
+
+.sobre-reciente::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(to bottom, #efdfc2, #e8d4b0);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Sugerencias que se mecen como esferas navideñas */
+.adorno {
+  transform-origin: 50% -8px;
+}
+
+.adorno:hover {
+  animation: columpio 0.9s ease-in-out;
+}
+
+@keyframes columpio {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(7deg);
+  }
+  40% {
+    transform: rotate(-5deg);
+  }
+  60% {
+    transform: rotate(3deg);
+  }
+  80% {
+    transform: rotate(-1.5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}

@@ -1,0 +1,54 @@
+/* Preferencia «reducir movimiento» para las secciones anteriores. */
+
+@media (prefers-reduced-motion: reduce) {
+  .mensaje-espera {
+    animation: none;
+  }
+
+  .foco-cambia {
+    animation: none !important;
+  }
+  .santa-tematico [class^="santa-anim-"],
+  .titulo-brillo,
+  .jojo,
+  .boton-brillo::after,
+  .chispas,
+  [role="tabpanel"]:not([hidden]),
+  .sobre-cascada,
+  .campana-suena,
+  .flotar {
+    animation: none !important;
+  }
+  .estrella-fugaz {
+    display: none;
+  }
+  .titulo-brillo {
+    background-position: 100% 0;
+  }
+  .boton-brillo:hover .trineo-boton {
+    transform: none;
+  }
+  .snowflake {
+    animation: none;
+    display: none;
+  }
+  .star-twinkle,
+  .animate-fade-up,
+  .stamp-pop,
+  .loading-shimmer,
+  .postcard-enter,
+  .aurora-banda,
+  .ventana-encendida,
+  .humo,
+  .sobre,
+  .sobre-carta,
+  .sobre-solapa,
+  .sobre-cera,
+  .trineo,
+  .cursor-escritura::after,
+  .firma-animada .firma-trazo,
+  .adorno:hover,
+  .aparecer {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,126 @@
+/* Borde de correo aéreo, nieve y estrellas de fondo, entradas, sello, mensajes de espera y barra de scroll. */
+
+/* Patrón de borde tipo correo aéreo navideño para la postal */
+.airmail-border {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--franja-a, #9b1c1c) 0px,
+    var(--franja-a, #9b1c1c) 12px,
+    #fffdf9 12px,
+    #fffdf9 20px,
+    var(--franja-b, #14532d) 20px,
+    var(--franja-b, #14532d) 32px,
+    #fffdf9 32px,
+    #fffdf9 40px
+  );
+}
+
+/* Animación sutil de nieve en GPU sin afectar el layout */
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 18px), 50vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 110vh, 0);
+  }
+}
+
+.snowflake {
+  animation: snowfall var(--snow-duration, 14s) linear var(--snow-delay, 0s) infinite;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.15);
+  }
+}
+
+.star-twinkle {
+  animation: twinkle var(--twinkle-duration, 4s) ease-in-out var(--twinkle-delay, 0s) infinite;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes stampPop {
+  0% {
+    opacity: 0;
+    transform: scale(1.22) rotate(-10deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.stamp-pop {
+  animation: stampPop 380ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+@keyframes shimmerSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.loading-shimmer {
+  animation: shimmerSlide 1.4s ease-in-out infinite;
+}
+
+/* Cambio de mensaje mientras Santa escribe la respuesta */
+.mensaje-espera {
+  animation: mensajeEntra 0.5s ease-out;
+}
+
+@keyframes mensajeEntra {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Barra de scroll personalizada para el tema nocturno */
+.night-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(251, 191, 36, 0.35) rgba(9, 19, 40, 0.7);
+}
+
+.night-scrollbar::-webkit-scrollbar {
+  width: 7px;
+}
+
+.night-scrollbar::-webkit-scrollbar-track {
+  background: rgba(9, 19, 40, 0.7);
+  border-radius: 9999px;
+}
+
+.night-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(251, 191, 36, 0.35);
+  border-radius: 9999px;
+}
+
+.night-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(251, 191, 36, 0.55);
+}

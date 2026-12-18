@@ -1,0 +1,68 @@
+/* Nieve sobre los paneles y los sobres (SnowCap). */
+
+/* ---------------------------------------------------------------
+   Nieve sobre los paneles y los sobres
+   --------------------------------------------------------------- */
+.nieve-cap {
+  transform-origin: 50% 0;
+  animation: nieveSeAsienta 900ms cubic-bezier(0.22, 1, 0.36, 1) 250ms backwards;
+}
+@keyframes nieveSeAsienta {
+  from { opacity: 0; transform: translateY(-6px) scaleY(0.4); }
+  to { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+
+/* Destello de escarcha en forma de estrella de cuatro puntas */
+.nieve-brillo {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  background: #ffffff;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  filter: drop-shadow(0 0 2px rgba(186, 230, 253, 0.9));
+  opacity: 0;
+  animation: nieveBrillo 3.6s ease-in-out infinite;
+}
+@keyframes nieveBrillo {
+  0%, 68%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  78% { opacity: 1; transform: scale(1) rotate(45deg); }
+  88% { opacity: 0.4; transform: scale(0.6) rotate(90deg); }
+}
+
+/* Gota de agua helada que se forma y cae del carámbano */
+.nieve-gota {
+  position: absolute;
+  width: 3px;
+  height: 4px;
+  margin-left: -1.5px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: rgba(224, 242, 254, 0.95);
+  box-shadow: 0 0 3px rgba(186, 230, 253, 0.8);
+  opacity: 0;
+  animation: gotaCae 5.4s ease-in infinite;
+}
+@keyframes gotaCae {
+  0%, 55% { opacity: 0; transform: translateY(-2px) scale(0.3); }
+  70% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(42px) scale(0.8); }
+}
+
+/* Copo que se desprende del borde y cae flotando */
+.nieve-copo {
+  position: absolute;
+  top: 40%;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  animation: copoCae var(--copo-duracion, 7s) linear var(--copo-retraso, 0s) infinite;
+}
+@keyframes copoCae {
+  0% { opacity: 0; transform: translate3d(0, 0, 0); }
+  8% { opacity: 0.95; }
+  50% { transform: translate3d(var(--copo-deriva, 8px), 34px, 0); }
+  100% { opacity: 0; transform: translate3d(0, 72px, 0); }
+}

@@ -1,0 +1,284 @@
+/* Sobre: escena de envío y de apertura, trineo, escritura y firma. */
+
+/* ---------------------------------------------------------------
+   Sobre: escena de envío y de apertura.
+   Los estilos base son el sobre cerrado y sellado (estado sin movimiento);
+   las animaciones parten de otros estados gracias a fill-mode "both".
+   --------------------------------------------------------------- */
+.sobre {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 200px;
+  height: 128px;
+  margin-left: -100px;
+  margin-top: -64px;
+}
+
+.sobre-fondo {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: #efe1c6;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4);
+}
+
+.sobre-carta {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 8px;
+  height: 112px;
+  z-index: 2;
+  border-radius: 3px;
+  background-color: #fffdf8;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 13px,
+    rgba(150, 110, 80, 0.25) 13px,
+    rgba(150, 110, 80, 0.25) 14px
+  );
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.sobre-frente {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.sobre-solapa {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 74px;
+  z-index: 4;
+  transform-origin: top center;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: linear-gradient(to bottom, #e9d7b4, #dcc59a);
+}
+
+.sobre-cera {
+  position: absolute;
+  left: 50%;
+  top: 56px;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  z-index: 5;
+}
+
+/* Envío: la carta entra, la solapa se cierra, cae el sello y el sobre sale volando */
+.envio-escena .sobre {
+  animation: sobreVuela 0.85s cubic-bezier(0.55, 0, 0.75, 0.35) 1.75s both;
+}
+
+.envio-escena .sobre-carta {
+  animation: cartaEntra 0.8s cubic-bezier(0.45, 0, 0.25, 1) 0.1s both;
+}
+
+.envio-escena .sobre-solapa {
+  animation: solapaCierra 0.45s ease-in 0.9s both;
+}
+
+.envio-escena .sobre-cera {
+  animation: ceraCae 0.38s cubic-bezier(0.3, 1.6, 0.6, 1) 1.32s both;
+}
+
+@keyframes cartaEntra {
+  from {
+    transform: translate3d(0, -112px, 0) rotate(-5deg);
+  }
+  to {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes solapaCierra {
+  from {
+    transform: perspective(500px) rotateX(180deg);
+    z-index: 1;
+  }
+  1% {
+    z-index: 4;
+  }
+  to {
+    transform: perspective(500px) rotateX(0deg);
+    z-index: 4;
+  }
+}
+
+@keyframes ceraCae {
+  from {
+    opacity: 0;
+    transform: scale(2.4) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes sobreVuela {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  25% {
+    transform: translate3d(-12px, 10px, 0) rotate(4deg);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(240px, -230px, 0) rotate(-18deg) scale(0.25);
+    opacity: 0;
+  }
+}
+
+/* Trineo que cruza el cielo mientras los elfos entregan la carta */
+.trineo {
+  position: absolute;
+  top: 10%;
+  left: -170px;
+  width: 160px;
+  opacity: 0;
+  animation: trineoCruza 3.4s linear 1.9s infinite;
+}
+
+@keyframes trineoCruza {
+  0% {
+    left: -170px;
+    transform: translate3d(0, 34px, 0) rotate(-8deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) rotate(-2deg);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    left: 105%;
+    transform: translate3d(0, 12px, 0) rotate(4deg);
+    opacity: 0;
+  }
+}
+
+/* Apertura: se rompe el sello, se abre la solapa, asoma la carta y el sobre se retira */
+.abrir-escena .sobre-cera {
+  animation: ceraSeRompe 0.3s ease-in 0.1s both;
+}
+
+.abrir-escena .sobre-solapa {
+  animation: solapaAbre 0.5s ease-out 0.3s both;
+}
+
+.abrir-escena .sobre-carta {
+  animation: cartaSale 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) 0.75s both;
+}
+
+.abrir-escena .sobre {
+  animation: sobreSeRetira 0.4s ease-in 1.25s both;
+}
+
+@keyframes ceraSeRompe {
+  to {
+    opacity: 0;
+    transform: scale(0.5) rotate(25deg);
+  }
+}
+
+@keyframes solapaAbre {
+  from {
+    transform: perspective(500px) rotateX(0deg);
+    z-index: 4;
+  }
+  99% {
+    z-index: 4;
+  }
+  to {
+    transform: perspective(500px) rotateX(180deg);
+    z-index: 1;
+  }
+}
+
+@keyframes cartaSale {
+  to {
+    transform: translate3d(0, -78px, 0);
+  }
+}
+
+@keyframes sobreSeRetira {
+  to {
+    transform: translate3d(0, 40px, 0) scale(0.92);
+    opacity: 0;
+  }
+}
+
+/* Texto que se escribe solo y firma que se dibuja */
+.cursor-escritura::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: parpadeo 1s steps(1) infinite;
+}
+
+@keyframes parpadeo {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Cada letra de la firma es un <tspan>; su retraso se fija en línea para escribirlas en orden */
+.firma-trazo {
+  stroke-dasharray: 260;
+  stroke-dashoffset: 0;
+  fill-opacity: 1;
+}
+
+.firma-animada .firma-trazo {
+  animation:
+    firmaDibuja 1s ease-in-out both,
+    firmaRellena 0.5s ease 0.8s both;
+}
+
+@keyframes firmaDibuja {
+  from {
+    stroke-dashoffset: 260;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes firmaRellena {
+  from {
+    fill-opacity: 0;
+  }
+  to {
+    fill-opacity: 1;
+  }
+}
+
+.aparecer {
+  animation: aparecer 0.4s ease-out both;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}

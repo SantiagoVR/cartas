@@ -1,0 +1,51 @@
+/* Papel de la postal, su entrada y la impresión. */
+
+/* Textura sutil de papel pergamino y renglones tenues para la postal */
+.postcard-paper {
+  background-color: var(--papel, #fffdf8);
+  background-image:
+    radial-gradient(rgba(180, 83, 9, 0.04) 1px, transparent 0),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      var(--lineas, rgba(180, 140, 100, 0.1)) 31px,
+      var(--lineas, rgba(180, 140, 100, 0.1)) 32px
+    );
+  background-size: 16px 16px, 100% 32px;
+}
+
+/* Transición de entrada al entregar la postal */
+@keyframes postcardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.postcard-enter {
+  animation: postcardEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Estilos de impresión para guardar o imprimir solo la postal */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .print-hide {
+    display: none !important;
+  }
+  .print-postcard-wrapper {
+    display: block !important;
+    width: 100% !important;
+    max-width: 680px !important;
+    margin: 24px auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+}

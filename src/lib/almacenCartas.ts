@@ -54,6 +54,8 @@ export async function guardarCartaFirestore(
     }),
     "guardar"
   );
+  // Si se publica, debe aparecer ya en "Cartas recientes" de esta instancia.
+  if (moderacion.publicable) vaciarCacheCartas();
 }
 
 function texto(valor: unknown): string {
@@ -110,4 +112,37 @@ export async function obtenerCartasRecientes(
     .filter((doc) => esVisible(doc.data(), ahora))
     .slice(0, limite)
     .map((doc) => aCartaPublica(doc.id, doc.data()));
+}
+
+/**
+ * Cuánto tiempo se reutiliza la lista de "Cartas recientes" en cada instancia
+ * antes de volver a consultar Firestore. La lista cambia poco (las cartas duran
+ * 10 días) y así varias visitas seguidas cuestan una sola lectura.
+ */
+export const VIGENCIA_CACHE_CARTAS_MS = 30_000;
+
+let cache: { cartas: CartaPublica[]; hasta: number } | null = null;
+let consultaEnCurso: Promise<CartaPublica[]> | null = null;
+
+/**
+ * Las cartas recientes, desde la copia en memoria si tiene menos de
+ * VIGENCIA_CACHE_CARTAS_MS. Si llegan varias peticiones a la vez, comparten
+ * una sola consulta. Los errores no se guardan: la siguiente petición reintenta.
+ */
+export async function obtenerCartasRecientesEnCache(ahora: number = Date.now()): Promise<CartaPublica[]> {
+  if (cache && ahora < cache.hasta) return cache.cartas;
+  consultaEnCurso ??= obtenerCartasRecientes()
+    .then((cartas) => {
+      cache = { cartas, hasta: Date.now() + VIGENCIA_CACHE_CARTAS_MS };
+      return cartas;
+    })
+    .finally(() => {
+      consultaEnCurso = null;
+    });
+  return consultaEnCurso;
+}
+
+/** Descarta la copia en memoria (al publicar una carta, y en las pruebas). */
+export function vaciarCacheCartas(): void {
+  cache = null;
 }

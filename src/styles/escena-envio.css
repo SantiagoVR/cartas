@@ -1,0 +1,89 @@
+/* Escena de envío: destellos al despegar y mapa de la ruta (EscenaEnvio.tsx). */
+
+/* ---------------------------------------------------------------
+   Escena de envío: destellos al despegar el sobre y mapa de la ruta
+   (src/components/EscenaEnvio.tsx)
+   --------------------------------------------------------------- */
+.chispas-envio {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0;
+  height: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.chispas-envio span {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  background: #fde68a;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: chispaVuela 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 1.72s both;
+}
+
+.chispas-envio span:nth-child(3n + 1) {
+  background: #fca5a5;
+}
+
+.chispas-envio span:nth-child(3n + 2) {
+  background: #6ee7b7;
+}
+
+@keyframes chispaVuela {
+  0% { opacity: 0; transform: rotate(var(--ang)) translateX(8px) scale(0.3); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--ang)) translateX(var(--dist)) scale(1) rotate(180deg); }
+}
+
+.ruta-envio {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: min(360px, 92%);
+  translate: -50% 0;
+  overflow: visible;
+  animation: rutaAparece 0.7s ease-out 2.35s both;
+}
+
+@keyframes rutaAparece {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.sobre-viajero {
+  animation: sobreViajero 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes sobreViajero {
+  from { transform: translateY(0) rotate(-4deg); }
+  to { transform: translateY(-3px) rotate(4deg); }
+}
+
+.estrella-polo {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: estrellaPolo 1.8s ease-in-out infinite;
+}
+
+@keyframes estrellaPolo {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.3); opacity: 0.75; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Sin animaciones el sobre no despega: se muestra directamente el mapa. */
+  .envio-escena .sobre,
+  .chispas-envio {
+    display: none;
+  }
+  .ruta-envio,
+  .sobre-viajero,
+  .estrella-polo {
+    animation: none !important;
+  }
+}

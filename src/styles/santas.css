@@ -1,0 +1,65 @@
+/* Santas temáticos: el movimiento propio de cada variante (Santas.tsx). */
+
+/* Santas temáticos: cada variante tiene un pequeño movimiento propio */
+.santa-tematico [class^="santa-anim-"] {
+  transform-box: fill-box;
+}
+.santa-anim-saludo {
+  transform-origin: 0% 100%;
+  animation: santaSaludo 1.4s ease-in-out infinite alternate;
+}
+.santa-anim-martillo {
+  transform-origin: 0% 100%;
+  animation: santaMartillo 1.1s cubic-bezier(0.5, 0, 0.75, 0) infinite;
+}
+.santa-anim-cola {
+  transform-origin: 0% 100%;
+  animation: santaCola 0.45s ease-in-out infinite alternate;
+}
+.santa-anim-llama {
+  transform-origin: 50% 100%;
+  animation: santaLlama 1.6s ease-in-out infinite;
+}
+.santa-anim-latido {
+  transform-origin: 50% 50%;
+  animation: santaLatido 1.5s ease-in-out infinite;
+}
+.santa-anim-vuelo {
+  animation: santaVuelo 2.2s ease-in-out infinite alternate;
+}
+.santa-anim-bufanda {
+  transform-origin: 100% 30%;
+  animation: santaBufanda 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes santaSaludo {
+  from { transform: rotate(-10deg); }
+  to { transform: rotate(9deg); }
+}
+@keyframes santaMartillo {
+  0%, 55% { transform: rotate(-6deg); }
+  75% { transform: rotate(22deg); }
+  100% { transform: rotate(-6deg); }
+}
+@keyframes santaCola {
+  from { transform: rotate(-14deg); }
+  to { transform: rotate(16deg); }
+}
+@keyframes santaLlama {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  30% { opacity: 0.8; transform: scale(0.94, 1.06); }
+  60% { opacity: 0.95; transform: scale(1.04, 0.97); }
+}
+@keyframes santaLatido {
+  0%, 40%, 100% { transform: scale(1); }
+  12% { transform: scale(1.08); }
+  26% { transform: scale(1.04); }
+}
+@keyframes santaVuelo {
+  from { transform: translateY(-2px); }
+  to { transform: translateY(2px); }
+}
+@keyframes santaBufanda {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(3deg); }
+}

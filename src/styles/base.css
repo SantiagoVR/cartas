@@ -1,0 +1,12 @@
+/* Tipografías del tema de Tailwind y colores base de la página. */
+
+@theme inline {
+  --font-sans: var(--font-sans-body), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif-display), ui-serif, Georgia, serif;
+  --font-hand: var(--font-caveat), "Segoe Print", "Bradley Hand", cursive;
+}
+
+body {
+  background-color: #071024;
+  color: #f8fafc;
+}

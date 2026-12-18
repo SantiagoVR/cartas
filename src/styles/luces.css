@@ -1,0 +1,64 @@
+/* Luces navideñas: focos y sus 6 modos (Luces.tsx). */
+
+/* ─── Luces navideñas ──────────────────────────────────────────
+   El modo se elige con data-luces en un contenedor (Luces.tsx).
+   Cada foco tiene --i (posición), --par (0/1) y --r (0–1, estable).
+   No se apagan con "reducir movimiento": en ese caso empiezan en "fijas"
+   y solo se animan si la persona lo elige con el botón. */
+.luz-foco {
+  display: block;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.75) 0 14%, var(--color) 46%);
+  box-shadow: 0 0 7px 2px color-mix(in srgb, var(--color) 70%, transparent),
+    0 0 18px 4px color-mix(in srgb, var(--color) 30%, transparent);
+}
+[data-luces="centelleo"] .luz {
+  animation: luzCentelleo calc(1.4s + var(--r) * 1.6s) ease-in-out calc(var(--r) * -3s) infinite;
+}
+[data-luces="persecucion"] .luz {
+  animation: luzPersigue 1.6s linear calc(var(--i) * 0.1s - 20s) infinite;
+}
+[data-luces="alternadas"] .luz {
+  animation: luzAlterna 1.1s step-end calc(var(--par) * -0.55s) infinite;
+}
+[data-luces="ola"] .luz {
+  animation: luzOla 2.8s ease-in-out calc(var(--i) * -0.18s) infinite;
+}
+[data-luces="arcoiris"] .luz {
+  animation: luzArcoiris 3.2s linear calc(var(--i) * -0.2s) infinite;
+}
+[data-luces="fijas"] .luz {
+  animation: none;
+}
+
+@keyframes luzCentelleo {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+@keyframes luzPersigue {
+  0% { opacity: 1; }
+  30%, 100% { opacity: 0.22; }
+}
+@keyframes luzAlterna {
+  0% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+@keyframes luzOla {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes luzArcoiris {
+  from { filter: hue-rotate(0deg) saturate(1.3); }
+  to { filter: hue-rotate(360deg) saturate(1.3); }
+}
+
+/* El foco del botón se enciende al cambiar de modo */
+.foco-cambia {
+  display: inline-block;
+  animation: focoCambia 450ms ease-out;
+}
+@keyframes focoCambia {
+  0% { transform: scale(0.7); filter: brightness(0.6); }
+  50% { transform: scale(1.25); filter: brightness(1.6) drop-shadow(0 0 6px #fde68a); }
+  100% { transform: scale(1); filter: none; }
+}

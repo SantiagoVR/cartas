@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { obtenerCartasRecientes } from "@/lib/almacenCartas";
+import { obtenerCartasRecientesEnCache } from "@/lib/almacenCartas";
 
-/** Se consulta Firestore en cada petición; nunca se sirve una copia generada en la compilación. */
+/**
+ * Nunca se sirve una copia generada en la compilación. La lista sí se reutiliza
+ * 30 s en la memoria de cada instancia (ver obtenerCartasRecientesEnCache).
+ */
 export const dynamic = "force-dynamic";
 
 /**
@@ -11,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const cartas = await obtenerCartasRecientes();
+    const cartas = await obtenerCartasRecientesEnCache();
     return NextResponse.json({ cartas }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error(

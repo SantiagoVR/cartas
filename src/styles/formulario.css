@@ -1,0 +1,25 @@
+/* Formulario como papel de carta. */
+
+/* ---------------------------------------------------------------
+   Formulario como papel de carta
+   --------------------------------------------------------------- */
+.papel-carta {
+  background-color: #fffdf8;
+  background-image:
+    linear-gradient(to right, transparent 34px, rgba(220, 38, 38, 0.35) 34px, rgba(220, 38, 38, 0.35) 35.5px, transparent 35.5px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      rgba(130, 100, 70, 0.22) 31px,
+      rgba(130, 100, 70, 0.22) 32px
+    );
+  background-attachment: local;
+  background-position: 0 0, 0 12px;
+  line-height: 32px;
+  color: #2b1d16;
+}
+
+.papel-carta::placeholder {
+  color: #a08a7a;
+}

@@ -1,14 +1,13 @@
 /**
- * Cliente de Firestore compartido (solo servidor). Base de datos `cartas` del
- * proyecto carta-santa-026; se autentica con ADC (cuenta de servicio de Cloud
+ * Cliente de Firestore compartido (solo servidor). Proyecto y base de datos en
+ * src/lib/configuracion.ts; se autentica con ADC (cuenta de servicio de Cloud
  * Run, o gcloud en local), sin llaves ni archivos de credenciales.
  */
 
 import "server-only";
 import { Firestore } from "@google-cloud/firestore";
+import { BASE_DE_DATOS_FIRESTORE, PROYECTO_GCP } from "@/lib/configuracion";
 
-export const PROYECTO_FIRESTORE = "carta-santa-026";
-export const BASE_DE_DATOS_FIRESTORE = "cartas";
 /** Si Firestore no contesta en este tiempo, la operación se da por fallida. */
 export const TIEMPO_MAXIMO_FIRESTORE_MS = 5_000;
 
@@ -16,7 +15,7 @@ let cliente: Firestore | null = null;
 
 export function obtenerFirestore(): Firestore {
   cliente ??= new Firestore({
-    projectId: PROYECTO_FIRESTORE,
+    projectId: PROYECTO_GCP,
     databaseId: BASE_DE_DATOS_FIRESTORE,
   });
   return cliente;

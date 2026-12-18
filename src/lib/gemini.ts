@@ -16,20 +16,12 @@ import {
   type GenerateContentConfig,
   type GenerateContentResponse,
 } from "@google/genai";
+import { MODELO_GEMINI, PROYECTO_GCP, UBICACION_VERTEX } from "@/lib/configuracion";
 import { registrarMetrica } from "@/lib/metricas";
 import type { UsoGemini } from "@/lib/topeGemini";
 
-/** Modelo de Gemini que usan todas las rutas. */
-export const MODELO_GEMINI = "gemini-3.8-flash";
-/** Proyecto de Vertex AI. */
-export const PROYECTO_GCP = "carta-santa-026";
-/**
- * Ubicación de Vertex AI. "global" reparte la carga entre regiones. Con la
- * variable GEMINI_UBICACION se puede probar otra sin cambiar el código y
- * comparar con la métrica gemini_llamada. Ojo: en diciembre de 2026
- * gemini-3.8-flash solo estaba en "global" (us-central1 respondía 404).
- */
-export const UBICACION_VERTEX = process.env.GEMINI_UBICACION?.trim() || "global";
+// Las constantes viven en configuracion.ts; se reexportan para las evaluaciones.
+export { MODELO_GEMINI, UBICACION_VERTEX };
 
 let cliente: GoogleGenAI | null = null;
 

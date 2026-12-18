@@ -80,6 +80,11 @@ import { GET as GET_CARTAS, dynamic } from "@/app/api/cartas/route";
 import { POST as POST_EVENTO } from "@/app/api/evento/route";
 import { POST as POST_ORTOGRAFIA } from "@/app/api/ortografia/route";
 import {
+  VIGENCIA_CACHE_CARTAS_MS,
+  obtenerCartasRecientesEnCache,
+  vaciarCacheCartas,
+} from "@/lib/almacenCartas";
+import {
   MAX_LLAMADAS_GEMINI_POR_DIA,
   MAX_REVISIONES_ORTOGRAFIA_POR_DIA,
   idTopeDiario,
@@ -152,6 +157,7 @@ beforeEach(() => {
   gemini.moderar.mockReset();
   gemini.moderar.mockResolvedValue(MODERACION_APTA);
   firestore.contadores.clear();
+  vaciarCacheCartas();
   firestore.transaccion.mockReset();
   firestore.transaccion.mockImplementation(transaccionEnMemoria);
   firestore.documentos.length = 0;
@@ -575,6 +581,50 @@ describe("GET /api/cartas", () => {
     });
     const { cartas } = await (await GET_CARTAS()).json();
     expect(cartas[0]).toMatchObject({ nombre: "", temas: [], estilo: 0 });
+  });
+
+  it("reutiliza la lista 30 s en memoria y luego vuelve a consultar Firestore", async () => {
+    firestore.get.mockResolvedValue({ docs: [documento("a", 1)] });
+    const t0 = Date.now();
+    await obtenerCartasRecientesEnCache(t0);
+    await obtenerCartasRecientesEnCache(t0 + VIGENCIA_CACHE_CARTAS_MS - 1000);
+    expect(firestore.get).toHaveBeenCalledTimes(1);
+    await obtenerCartasRecientesEnCache(t0 + VIGENCIA_CACHE_CARTAS_MS + 1000);
+    expect(firestore.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("varias peticiones a la vez comparten una sola consulta", async () => {
+    firestore.get.mockResolvedValue({ docs: [documento("a", 1)] });
+    const respuestas = await Promise.all([GET_CARTAS(), GET_CARTAS(), GET_CARTAS()]);
+    expect(respuestas.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(firestore.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("no guarda los errores: la siguiente petición vuelve a intentar", async () => {
+    firestore.get.mockRejectedValueOnce(new Error("14 UNAVAILABLE"));
+    firestore.get.mockResolvedValueOnce({ docs: [documento("a", 1)] });
+    expect((await GET_CARTAS()).status).toBe(500);
+    expect((await GET_CARTAS()).status).toBe(200);
+  });
+
+  it("al publicar una carta se descarta la copia, para que aparezca de inmediato", async () => {
+    firestore.get.mockResolvedValue({ docs: [documento("a", 1)] });
+    await GET_CARTAS();
+    await POST(solicitud("/api/carta", { nombre: "Ana", ciudad: "Toluca", carta: "Querido Santa, quiero un tren." }));
+    await GET_CARTAS();
+    expect(firestore.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("una carta que no se publica no descarta la copia", async () => {
+    gemini.moderar.mockResolvedValue({
+      text: JSON.stringify({ publicable: false, motivo: "spam" }),
+      candidates: [{ finishReason: "STOP" }],
+    });
+    firestore.get.mockResolvedValue({ docs: [documento("a", 1)] });
+    await GET_CARTAS();
+    await POST(solicitud("/api/carta", { nombre: "Ana", ciudad: "Toluca", carta: "Querido Santa, quiero un tren." }));
+    await GET_CARTAS();
+    expect(firestore.get).toHaveBeenCalledTimes(1);
   });
 
   it("500 con mensaje amable si Firestore falla", async () => {
