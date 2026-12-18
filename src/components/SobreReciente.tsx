@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { SnowCap } from "@/components/FestiveIcons";
 import { Matasellos, SelloPostal } from "@/components/Sellos";
 import type { CartaPublica } from "@/lib/cartas";
 import { estiloDe, formatearFecha, selloDe } from "@/lib/postal";
@@ -20,13 +21,14 @@ export function SobreReciente({
 
   return (
     <li
-      className={`sobre-cascada airmail-border rounded-xl p-[3px] shadow-md shadow-black/30 transition ${
+      className={`sobre-cascada airmail-border relative rounded-xl p-[3px] shadow-md shadow-black/30 transition ${
         abierta
           ? "ring-2 ring-amber-400 ring-offset-2 ring-offset-[#0F1E3A]"
           : "hover:-translate-y-0.5 hover:shadow-lg"
       }`}
       style={{ "--franja-a": estilo.franjaA, "--franja-b": estilo.franjaB, "--i": indice } as CSSProperties}
     >
+      <SnowCap variante="sobre" />
       <div className="sobre-reciente rounded-[10px] px-4 pt-4 pb-3">
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0 pt-1">

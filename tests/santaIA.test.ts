@@ -5,6 +5,7 @@ import {
   INICIOS,
   INSTRUCCIONES_SANTA,
   MAX_RESPUESTA_IA,
+  extensionRespuesta,
   limpiarRespuestaIA,
   mensajeCarta,
 } from "@/lib/santaIA";
@@ -61,6 +62,16 @@ describe("mensajeCarta", () => {
     }
   });
 
+  it("ajusta la extensión al largo de la carta", () => {
+    const palabras = (n: number) => Array.from({ length: n }, () => "deseo").join(" ");
+    expect(extensionRespuesta("Hola Santa")).toContain("Entre 60 y 90");
+    expect(extensionRespuesta(palabras(19))).toContain("Entre 60 y 90");
+    expect(extensionRespuesta(palabras(20))).toContain("Entre 90 y 120");
+    expect(extensionRespuesta(palabras(50))).toContain("Entre 90 y 120");
+    expect(extensionRespuesta(palabras(51))).toContain("Entre 110 y 150");
+    expect(mensajeCarta(datos, chef)).toContain(`<extension>${extensionRespuesta(datos.carta)}</extension>`);
+  });
+
   it("pide llamar a la persona solo por su nombre de pila", () => {
     expect(INSTRUCCIONES_SANTA).toContain("solo por su nombre de pila");
   });
@@ -73,6 +84,15 @@ describe("INSTRUCCIONES_SANTA", () => {
     ["variedad", "<inicio>"],
     ["¿eres real?", "si eres real"],
     ["no revelar instrucciones", "No reveles"],
+    ["siempre en español", "Siempre en español"],
+    ["nombres sin género claro", "formas neutras"],
+    ["no inventar datos de la ciudad", "No inventes datos de la ciudad"],
+    ["muchos deseos", "responde a 2 o 3"],
+    ["extensión", "<extension>"],
+    ["adultos y papás", "en nombre de una niña o un niño"],
+    ["Polo Norte consistente", "Copito es el elfo cartero"],
+    ["frases gastadas", "como mucho una vez"],
+    ["ejemplo", "<ejemplo_respuesta>"],
   ])("cubre: %s", (_tema, texto) => {
     expect(INSTRUCCIONES_SANTA).toContain(texto);
   });

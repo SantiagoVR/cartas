@@ -92,6 +92,45 @@ export default function HomePage() {
   /** Última sugerencia elegida; `n` reinicia la animación de chispas en cada clic. */
   const [chispa, setChispa] = useState<{ etiqueta: string | null; n: number }>({ etiqueta: null, n: 0 });
   const cartaRef = useRef<HTMLTextAreaElement>(null);
+  /** Texto que había antes de elegir una sugerencia, para poder deshacer. */
+  const [textoAnterior, setTextoAnterior] = useState<string | null>(null);
+  /** true mientras la sugerencia se "escribe" sola en la carta. */
+  const [escribiendo, setEscribiendo] = useState(false);
+  const escrituraRef = useRef<number | null>(null);
+
+  useEffect(() => () => detenerEscritura(), []);
+
+  function detenerEscritura() {
+    if (escrituraRef.current !== null) {
+      window.cancelAnimationFrame(escrituraRef.current);
+      escrituraRef.current = null;
+    }
+  }
+
+  /** Escribe el texto en la carta letra por letra (o de golpe con movimiento reducido). */
+  function escribirEnCarta(texto: string) {
+    detenerEscritura();
+    if (prefiereMenosMovimiento()) {
+      setEscribiendo(false);
+      setCarta(texto);
+      return;
+    }
+    const duracion = Math.min(900, Math.max(350, texto.length * 9));
+    const inicio = performance.now();
+    setEscribiendo(true);
+    const paso = (ahora: number) => {
+      const avance = Math.min(1, (ahora - inicio) / duracion);
+      setCarta(texto.slice(0, Math.ceil(texto.length * avance)));
+      if (avance < 1) {
+        escrituraRef.current = window.requestAnimationFrame(paso);
+      } else {
+        escrituraRef.current = null;
+        setEscribiendo(false);
+      }
+    };
+    setCarta("");
+    escrituraRef.current = window.requestAnimationFrame(paso);
+  }
 
   const [cartasRecientes, setCartasRecientes] = useState<CartaPublica[]>([]);
   const [cargandoRecientes, setCargandoRecientes] = useState(false);
@@ -210,14 +249,23 @@ export default function HomePage() {
     }
     setError(null);
     setFieldErrors((prev) => ({ ...prev, carta: undefined }));
-    setCarta((actual) => {
-      const limpio = actual.trim();
-      if (!limpio) {
-        return textoSugerido.slice(0, MAX_CARTA_LENGTH);
-      }
-      const combinado = `${limpio} ${textoSugerido}`;
-      return combinado.slice(0, MAX_CARTA_LENGTH);
-    });
+    // La sugerencia reemplaza el texto. Si la persona había escrito algo propio
+    // (no otra sugerencia), se guarda para poder deshacer.
+    // Mientras otra sugerencia se escribe, o si ya había una, se conserva lo guardado.
+    const actual = carta.trim();
+    const eraSugerencia = escribiendo || SUGERENCIAS_RAPIDAS.some((s) => s.texto === actual);
+    if (!eraSugerencia) setTextoAnterior(actual ? carta : null);
+    escribirEnCarta(textoSugerido.slice(0, MAX_CARTA_LENGTH));
+  }
+
+  function deshacerSugerencia() {
+    if (textoAnterior === null) return;
+    detenerEscritura();
+    setEscribiendo(false);
+    setCarta(textoAnterior);
+    setTextoAnterior(null);
+    setChispa((prev) => ({ etiqueta: null, n: prev.n }));
+    cartaRef.current?.focus();
   }
 
   async function manejarEnvio(e: FormEvent<HTMLFormElement>) {
@@ -281,6 +329,7 @@ export default function HomePage() {
       setCartasRecientes((prev) => combinarCartas([nueva], prev));
       setErrorRecientes(null);
       setCarta("");
+      setTextoAnterior(null);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setError(
@@ -321,7 +370,7 @@ export default function HomePage() {
             <span aria-hidden="true">✨</span>
             {ETIQUETA_TEMPORADA[temporada ?? "preparativos"]}
           </div>
-          <h1 className="titulo-brillo font-serif text-3xl font-bold tracking-tight text-amber-100 drop-shadow-[0_2px_12px_rgba(245,158,11,0.22)] sm:text-4xl lg:text-5xl">
+          <h1 className="titulo-brillo titulo-entra mx-auto block w-fit font-serif text-3xl font-bold tracking-tight text-amber-100 drop-shadow-[0_2px_12px_rgba(245,158,11,0.22)] sm:text-4xl lg:text-5xl">
             El Buzón de Santa
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-300 sm:text-base">
@@ -346,7 +395,7 @@ export default function HomePage() {
               <div>
                 <h2
                   id="titulo-formulario"
-                  className="font-serif text-xl font-bold text-amber-100 sm:text-2xl"
+                  className="subrayado-dibuja font-serif text-xl font-bold text-amber-100 sm:text-2xl"
                 >
                   Escribe tu carta
                 </h2>
@@ -362,7 +411,7 @@ export default function HomePage() {
               </span>
             </div>
 
-            <form onSubmit={manejarEnvio} className="space-y-4" noValidate>
+            <form onSubmit={manejarEnvio} className="escalonado space-y-4" noValidate>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
@@ -471,8 +520,10 @@ export default function HomePage() {
                   aria-invalid={Boolean(fieldErrors.carta)}
                   aria-describedby={fieldErrors.carta ? "error-carta" : undefined}
                   value={carta}
+                  readOnly={escribiendo}
                   onChange={(e) => {
                     setCarta(e.target.value);
+                    if (textoAnterior !== null) setTextoAnterior(null);
                     if (error) setError(null);
                     if (fieldErrors.carta) {
                       setFieldErrors((prev) => ({ ...prev, carta: undefined }));
@@ -480,7 +531,7 @@ export default function HomePage() {
                   }}
                   placeholder="Querido Santa, este año quiero contarte..."
                   disabled={enviando}
-                  className={`papel-carta block w-full resize-y rounded-xl border-2 py-3 pr-4 pl-12 font-hand text-[22px] shadow-inner transition focus:ring-4 focus:outline-none disabled:opacity-60 ${
+                  className={`papel-carta ${escribiendo ? "carta-escribiendo " : ""}block w-full resize-y rounded-xl border-2 py-3 pr-4 pl-12 font-hand text-[22px] shadow-inner transition focus:ring-4 focus:outline-none disabled:opacity-60 ${
                     fieldErrors.carta
                       ? "border-red-400 focus:ring-red-400/30"
                       : "border-[#e9dcc5] focus:border-amber-400 focus:ring-amber-400/30"
@@ -508,6 +559,7 @@ export default function HomePage() {
                   deshabilitado={enviando}
                   onAplicar={(corregida) => {
                     setCarta(corregida.slice(0, MAX_CARTA_LENGTH));
+                    setTextoAnterior(null);
                     setFieldErrors((prev) => ({ ...prev, carta: undefined }));
                   }}
                 />
@@ -534,6 +586,18 @@ export default function HomePage() {
                     </button>
                   ))}
                 </div>
+                {textoAnterior !== null && (
+                  <p className="aparecer mt-2 flex items-center gap-2 text-xs text-slate-300" role="status">
+                    La sugerencia reemplazó tu texto.
+                    <button
+                      type="button"
+                      onClick={deshacerSugerencia}
+                      className="rounded font-semibold text-amber-300 underline decoration-amber-300/50 underline-offset-2 hover:text-amber-200 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+                    >
+                      Deshacer
+                    </button>
+                  </p>
+                )}
               </div>
 
               {error && (
@@ -547,7 +611,7 @@ export default function HomePage() {
 
               <button
                 type="submit"
-                disabled={enviando}
+                disabled={enviando || escribiendo}
                 className="boton-brillo flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#D97706] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-amber-950/40 ring-1 ring-amber-300/30 transition hover:brightness-110 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0F1E3A] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70 sm:text-base"
               >
                 {enviando ? (
@@ -585,7 +649,7 @@ export default function HomePage() {
             <div className="print-hide mb-5 flex flex-col gap-3 border-b border-amber-200/15 pb-4 sm:flex-row sm:items-center sm:justify-between">
               <h2
                 id="titulo-buzon"
-                className="font-serif text-xl font-bold text-amber-100 sm:text-2xl"
+                className="subrayado-dibuja font-serif text-xl font-bold text-amber-100 sm:text-2xl"
               >
                 Correo del Polo Norte
               </h2>
@@ -705,7 +769,7 @@ export default function HomePage() {
                   Mostramos solo cartas revisadas por los elfos, con el nombre de pila y la ciudad.
                   Se borran a los {DIAS_RETENCION} días.
                 </p>
-                <ul className="night-scrollbar max-h-[520px] space-y-4 overflow-y-auto px-1 pt-1 pb-2">
+                <ul className="night-scrollbar max-h-[520px] space-y-4 overflow-y-auto px-1 pt-3 pb-2">
                   {cartasRecientes.map((item, indice) => (
                     <SobreReciente
                       key={item.id}
