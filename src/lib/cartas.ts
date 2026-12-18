@@ -6,7 +6,8 @@
 
 export const MAX_CARTA_LENGTH = 500;
 export const MAX_NOMBRE_CIUDAD_LENGTH = 100;
-export const MAX_CARTAS_RECIENTES = 50;
+/** Cartas que devuelve GET /api/cartas y que muestra la pestaña "Cartas recientes". */
+export const MAX_CARTAS_RECIENTES = 20;
 
 export interface CartaInput {
   nombre: string;
@@ -30,11 +31,18 @@ export type TemaId =
 /** Número de estilos de postal (uno por plantilla de respuesta). */
 export const NUM_ESTILOS_POSTAL = 5;
 
-export interface CartaRegistro extends CartaInput {
+/**
+ * Carta respondida tal como la recibe el navegador (POST /api/carta y GET /api/cartas).
+ * No incluye el texto de la carta: solo se guarda en Firestore.
+ */
+export interface CartaPublica {
   id: string;
+  nombre: string;
+  ciudad: string;
   respuesta: string;
-  fecha: string;
-  /** Temas detectados en la carta, en orden de prioridad. */
+  /** Fecha ISO en que se guardó la carta. */
+  createdAt: string;
+  /** Temas detectados en la carta, en orden de prioridad; definen el Santa y el sello. */
   temas: TemaId[];
   /** Índice de la plantilla usada (0 a NUM_ESTILOS_POSTAL - 1); define el estilo de la postal. */
   estilo: number;

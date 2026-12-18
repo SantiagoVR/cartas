@@ -1,4 +1,4 @@
-import type { CartaRegistro } from "@/lib/cartas";
+import type { CartaPublica } from "@/lib/cartas";
 import { estiloDe, santaDe } from "@/lib/postal";
 
 /**
@@ -83,7 +83,7 @@ function formatearFecha(iso: string): string {
 }
 
 export async function generarImagenPostal(
-  carta: CartaRegistro,
+  carta: CartaPublica,
   tarjeta: HTMLElement | null
 ): Promise<Blob> {
   const estilo = estiloDe(carta);
@@ -149,7 +149,7 @@ export async function generarImagenPostal(
   ctx.fillText(nombre, MARGEN, 222);
   ctx.fillStyle = estilo.tintaSuave;
   ctx.font = `500 28px ${sans}`;
-  let destino = `Destino: ${carta.ciudad} · ${formatearFecha(carta.fecha)}`;
+  let destino = `Destino: ${carta.ciudad} · ${formatearFecha(carta.createdAt)}`;
   while (ctx.measureText(destino).width > 600 && destino.length > 12) {
     destino = `${destino.slice(0, -2)}…`;
   }
@@ -263,7 +263,7 @@ export async function generarImagenPostal(
   });
 }
 
-export function nombreArchivoPostal(carta: CartaRegistro): string {
+export function nombreArchivoPostal(carta: CartaPublica): string {
   const limpio = carta.nombre
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

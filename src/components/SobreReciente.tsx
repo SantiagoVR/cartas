@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { Matasellos, SelloPostal } from "@/components/Sellos";
-import type { CartaRegistro } from "@/lib/cartas";
+import type { CartaPublica } from "@/lib/cartas";
 import { estiloDe, formatearFecha, selloDe } from "@/lib/postal";
 
 /** Carta de la lista "Cartas recientes", dibujada como un sobre con sello y matasellos. */
@@ -10,7 +10,7 @@ export function SobreReciente({
   onVer,
   indice = 0,
 }: {
-  carta: CartaRegistro;
+  carta: CartaPublica;
   abierta: boolean;
   onVer: () => void;
   /** Posición en la lista: escalona la animación de entrada. */
@@ -36,13 +36,13 @@ export function SobreReciente({
             <p className="truncate font-serif text-base font-bold text-[#291815]">{carta.nombre}</p>
             <p className="truncate text-xs text-[#5c4039]">
               desde {carta.ciudad} ·{" "}
-              <time dateTime={carta.fecha}>{formatearFecha(carta.fecha)}</time>
+              <time dateTime={carta.createdAt}>{formatearFecha(carta.createdAt)}</time>
             </p>
           </div>
           <div className="flex shrink-0 items-center">
             <Matasellos
               ciudad={carta.ciudad}
-              fecha={carta.fecha}
+              fecha={carta.createdAt}
               className="relative z-10 -mr-4 h-12 w-12 -rotate-12"
             />
             <SelloPostal diseno={selloDe(carta)} className="h-14 w-12" />
@@ -50,7 +50,7 @@ export function SobreReciente({
         </div>
 
         <p className="relative mt-2 line-clamp-2 font-hand text-lg leading-6 text-[#3d2621]">
-          “{carta.carta}”
+          “{carta.respuesta}”
         </p>
 
         <div className="relative mt-3 flex items-center justify-between gap-2 border-t border-[#e6d5b8] pt-2.5">

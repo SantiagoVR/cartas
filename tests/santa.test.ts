@@ -1,12 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_CARTAS_RECIENTES, NUM_ESTILOS_POSTAL } from "@/lib/cartas";
+import { describe, expect, it, vi } from "vitest";
+import { NUM_ESTILOS_POSTAL } from "@/lib/cartas";
 import { santaDe, selloDe } from "@/lib/postal";
-import {
-  detectarTemas,
-  generarRespuesta,
-  guardarCarta,
-  obtenerCartasRecientes,
-} from "@/lib/santa";
+import { detectarTemas, generarRespuesta } from "@/lib/santa";
 import { SUGERENCIAS_RAPIDAS } from "@/lib/sugerencias";
 
 const temasDe = (texto: string) => detectarTemas(texto).map((t) => t.id);
@@ -77,34 +72,6 @@ describe("generarRespuesta", () => {
       expect(estilo).toBeGreaterThanOrEqual(0);
       expect(estilo).toBeLessThan(NUM_ESTILOS_POSTAL);
     }
-  });
-});
-
-describe("guardarCarta", () => {
-  beforeEach(() => {
-    (globalThis as { __santaCartasStore?: unknown }).__santaCartasStore = undefined;
-  });
-
-  it("guarda la carta más reciente al principio", () => {
-    const base = { ciudad: "León", carta: "Hola" };
-    const r = generarRespuesta({ nombre: "A", ...base });
-    guardarCarta({ nombre: "A", ...base }, r);
-    guardarCarta({ nombre: "B", ...base }, r);
-    expect(obtenerCartasRecientes().map((c) => c.nombre)).toEqual(["B", "A"]);
-  });
-
-  it(`conserva como máximo ${MAX_CARTAS_RECIENTES} cartas`, () => {
-    const datos = { nombre: "N", ciudad: "C", carta: "Hola" };
-    const r = generarRespuesta(datos);
-    for (let i = 0; i < MAX_CARTAS_RECIENTES + 5; i++) guardarCarta(datos, r);
-    expect(obtenerCartasRecientes()).toHaveLength(MAX_CARTAS_RECIENTES);
-  });
-
-  it("devuelve una copia que no altera el almacén", () => {
-    const datos = { nombre: "N", ciudad: "C", carta: "Hola" };
-    guardarCarta(datos, generarRespuesta(datos));
-    obtenerCartasRecientes().length = 0;
-    expect(obtenerCartasRecientes()).toHaveLength(1);
   });
 });
 

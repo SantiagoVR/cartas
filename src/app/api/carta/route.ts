@@ -1,11 +1,8 @@
 import { FinishReason, GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { NextResponse } from "next/server";
-import { validarCarta, type CartaInput } from "@/lib/cartas";
-import {
-  generarRespuesta,
-  guardarCarta,
-  obtenerCartasRecientes,
-} from "@/lib/santa";
+import { guardarCartaFirestore } from "@/lib/almacenCartas";
+import { validarCarta, type CartaInput, type CartaPublica } from "@/lib/cartas";
+import { generarRespuesta } from "@/lib/santa";
 import {
   rangoLongitud,
   registrarMetrica,
@@ -140,19 +137,6 @@ async function leerCuerpoLimitado(request: Request, maxBytes: number): Promise<s
   return new TextDecoder().decode(unido);
 }
 
-export async function GET() {
-  try {
-    const cartas = obtenerCartasRecientes();
-    return NextResponse.json({ cartas }, { status: 200 });
-  } catch (err) {
-    console.error("Error al obtener cartas recientes:", err);
-    return NextResponse.json(
-      { error: "No se pudieron cargar las cartas recientes en este momento." },
-      { status: 500 }
-    );
-  }
-}
-
 export async function POST(request: Request) {
   const dispositivo = tipoDispositivo(request.headers.get("user-agent"));
   const rechazar = (motivo: MotivoRechazo) =>
@@ -220,13 +204,32 @@ export async function POST(request: Request) {
     const plantilla = generarRespuesta(validacion.datos);
     const gemini = await escribirConGemini(validacion.datos, santaDe(plantilla));
     const respuesta = "texto" in gemini ? { ...plantilla, texto: gemini.texto } : plantilla;
-    const registro = guardarCarta(validacion.datos, respuesta);
+    const registro: CartaPublica = {
+      id: crypto.randomUUID(),
+      nombre: validacion.datos.nombre,
+      ciudad: validacion.datos.ciudad,
+      respuesta: respuesta.texto,
+      createdAt: new Date().toISOString(),
+      temas: respuesta.temas,
+      estilo: respuesta.estilo,
+    };
+
+    // Si Firestore falla, Santa responde igual: el error solo queda en los logs.
+    try {
+      await guardarCartaFirestore(registro.id, validacion.datos, respuesta);
+    } catch (err) {
+      console.error(
+        "No se pudo guardar la carta en Firestore; la respuesta de Santa se entrega igual:",
+        err instanceof Error ? err.message : err
+      );
+      registrarMetrica({ metrica: "carta_no_guardada", dispositivo });
+    }
 
     registrarMetrica({
       metrica: "carta_enviada",
       temas: respuesta.temas,
       tema_principal: respuesta.temas[0] ?? "ninguno",
-      santa: santaDe(registro).variante,
+      santa: santaDe(respuesta).variante,
       estilo: respuesta.estilo,
       ...("texto" in gemini
         ? { origen: "ia" as const }

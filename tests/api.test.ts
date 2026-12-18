@@ -23,7 +23,45 @@ const TEXTO_IA =
 function respuestaGemini(texto: string, finishReason = "STOP") {
   return { text: texto, candidates: [{ finishReason }] };
 }
-import { GET, POST } from "@/app/api/carta/route";
+// Firestore simulado: las pruebas nunca tocan la base de datos real.
+const firestore = vi.hoisted(() => ({
+  opciones: [] as unknown[],
+  documentos: [] as { coleccion: string; id: string }[],
+  consultas: [] as { coleccion: string; orden?: unknown[]; limite?: number; campos?: string[] }[],
+  set: vi.fn(),
+  get: vi.fn(),
+}));
+
+vi.mock("@google-cloud/firestore", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@google-cloud/firestore")>();
+  class Firestore {
+    constructor(opciones: unknown) {
+      firestore.opciones.push(opciones);
+    }
+    collection(coleccion: string) {
+      const consulta: (typeof firestore.consultas)[number] = { coleccion };
+      const referencia = {
+        doc: (id: string) => {
+          firestore.documentos.push({ coleccion, id });
+          return { set: firestore.set };
+        },
+        orderBy: (...orden: unknown[]) => ((consulta.orden = orden), referencia),
+        limit: (limite: number) => ((consulta.limite = limite), referencia),
+        select: (...campos: string[]) => ((consulta.campos = campos), referencia),
+        get: () => {
+          firestore.consultas.push(consulta);
+          return firestore.get();
+        },
+      };
+      return referencia;
+    }
+  }
+  return { ...original, Firestore };
+});
+
+import { FieldValue, Timestamp } from "@google-cloud/firestore";
+import { POST } from "@/app/api/carta/route";
+import { GET as GET_CARTAS, dynamic } from "@/app/api/cartas/route";
 import { POST as POST_EVENTO } from "@/app/api/evento/route";
 import { MAX_LLAMADAS_GEMINI_POR_DIA, llamadasGeminiHoy } from "@/lib/topeGemini";
 
@@ -63,10 +101,16 @@ beforeEach(() => {
   log = vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  (globalThis as { __santaCartasStore?: unknown }).__santaCartasStore = undefined;
+
   (globalThis as { __santaTopeGemini?: unknown }).__santaTopeGemini = undefined;
   gemini.generateContent.mockReset();
   gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA));
+  firestore.documentos.length = 0;
+  firestore.consultas.length = 0;
+  firestore.set.mockReset();
+  firestore.set.mockResolvedValue(undefined);
+  firestore.get.mockReset();
+  firestore.get.mockResolvedValue({ docs: [] });
 });
 
 describe("POST /api/carta", () => {
@@ -76,7 +120,7 @@ describe("POST /api/carta", () => {
     carta: "Santa, te dejaré galletas de jengibre y un vaso de leche.",
   };
 
-  it("responde 201 con la respuesta de Gemini y la guarda en recientes", async () => {
+  it("responde 201 con la respuesta de Gemini y la guarda en Firestore", async () => {
     const res = await POST(solicitud("/api/carta", carta));
     expect(res.status).toBe(201);
     const json = await res.json();
@@ -87,9 +131,49 @@ describe("POST /api/carta", () => {
       temas: ["comida"],
       respuesta: TEXTO_IA,
     });
+    expect(json.carta).not.toHaveProperty("carta");
 
-    const recientes = await (await GET()).json();
-    expect(recientes.cartas).toHaveLength(1);
+    expect(firestore.opciones[0]).toEqual({ projectId: "carta-santa-026", databaseId: "cartas" });
+    expect(firestore.documentos).toEqual([{ coleccion: "cartas", id: json.carta.id }]);
+    const [guardado] = firestore.set.mock.calls[0];
+    expect(guardado).toMatchObject({
+      nombre: "Sofía Ramírez",
+      ciudad: "Mérida",
+      carta: carta.carta,
+      respuesta: TEXTO_IA,
+      temas: ["comida"],
+      estilo: json.carta.estilo,
+    });
+    expect(guardado.createdAt.isEqual(FieldValue.serverTimestamp())).toBe(true);
+  });
+
+  it("si Firestore falla, Santa responde igual y el error queda en los logs", async () => {
+    firestore.set.mockRejectedValue(new Error("7 PERMISSION_DENIED"));
+    const res = await POST(solicitud("/api/carta", carta));
+    expect(res.status).toBe(201);
+    expect((await res.json()).respuesta).toBe(TEXTO_IA);
+
+    const errores = (console.error as unknown as MockInstance).mock.calls;
+    expect(errores).toHaveLength(1);
+    expect(String(errores[0][0])).toMatch(/Firestore/);
+    expect(errores[0][1]).toBe("7 PERMISSION_DENIED");
+    expect(JSON.stringify(errores)).not.toContain("Sofía");
+    expect(metricas().map((m) => m.metrica)).toEqual(["carta_no_guardada", "carta_enviada"]);
+  });
+
+  it("si Firestore no contesta en 5 s, Santa responde igual", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      firestore.set.mockReturnValue(new Promise(() => {}));
+      const pendiente = POST(solicitud("/api/carta", carta));
+      await vi.advanceTimersByTimeAsync(5_000);
+      const res = await pendiente;
+      expect(res.status).toBe(201);
+      expect((await res.json()).respuesta).toBe(TEXTO_IA);
+      expect(metricas()[0]).toMatchObject({ metrica: "carta_no_guardada" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("llama a Gemini con Vertex AI, el modelo y la carta delimitada", async () => {
@@ -234,6 +318,78 @@ describe("POST /api/carta", () => {
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(metricas().at(-1)).toMatchObject({ metrica: "carta_rechazada", motivo: "limite" });
+  });
+});
+
+describe("GET /api/cartas", () => {
+  const documento = (id: string, fecha: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    data: () => ({
+      nombre: "Leo",
+      ciudad: "Puebla",
+      respuesta: "¡Hola, Leo!",
+      createdAt: Timestamp.fromDate(new Date(fecha)),
+      temas: ["mascotas"],
+      estilo: 2,
+      ...extra,
+    }),
+  });
+
+  it("se genera en cada petición", () => {
+    expect(dynamic).toBe("force-dynamic");
+  });
+
+  it("pide las 20 más recientes por createdAt descendente, sin el texto de la carta", async () => {
+    await GET_CARTAS();
+    expect(firestore.consultas).toEqual([
+      {
+        coleccion: "cartas",
+        orden: ["createdAt", "desc"],
+        limite: 20,
+        campos: ["nombre", "ciudad", "respuesta", "createdAt", "temas", "estilo"],
+      },
+    ]);
+  });
+
+  it("devuelve solo los campos públicos, en el orden de Firestore", async () => {
+    firestore.get.mockResolvedValue({
+      docs: [
+        documento("b", "2026-12-18T10:00:00Z", { carta: "secreto" }),
+        documento("a", "2026-12-17T09:30:00Z"),
+      ],
+    });
+    const res = await GET_CARTAS();
+    expect(res.status).toBe(200);
+    const { cartas } = await res.json();
+    expect(cartas).toEqual([
+      {
+        id: "b",
+        nombre: "Leo",
+        ciudad: "Puebla",
+        respuesta: "¡Hola, Leo!",
+        createdAt: "2026-12-18T10:00:00.000Z",
+        temas: ["mascotas"],
+        estilo: 2,
+      },
+      expect.objectContaining({ id: "a", createdAt: "2026-12-17T09:30:00.000Z" }),
+    ]);
+    expect(JSON.stringify(cartas)).not.toContain("secreto");
+  });
+
+  it("tolera documentos con datos raros", async () => {
+    firestore.get.mockResolvedValue({
+      docs: [documento("x", "2026-12-18T10:00:00Z", { temas: "no", estilo: 99, nombre: 5 })],
+    });
+    const { cartas } = await (await GET_CARTAS()).json();
+    expect(cartas[0]).toMatchObject({ nombre: "", temas: [], estilo: 0 });
+  });
+
+  it("500 con mensaje amable si Firestore falla", async () => {
+    firestore.get.mockRejectedValue(new Error("14 UNAVAILABLE"));
+    const res = await GET_CARTAS();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/cartas recientes/);
+    expect(console.error).toHaveBeenCalled();
   });
 });
 

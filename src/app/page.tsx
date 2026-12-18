@@ -24,7 +24,7 @@ import {
   MAX_NOMBRE_CIUDAD_LENGTH,
   validarCarta,
   type CartaFieldErrors,
-  type CartaRegistro,
+  type CartaPublica,
 } from "@/lib/cartas";
 import { enviarEvento } from "@/lib/eventos";
 import { SUGERENCIAS_RAPIDAS } from "@/lib/sugerencias";
@@ -45,15 +45,15 @@ function esperar(ms: number): Promise<void> {
 
 /** Une dos listas de cartas sin duplicados, de la más reciente a la más antigua. */
 function combinarCartas(
-  a: CartaRegistro[],
-  b: CartaRegistro[]
-): CartaRegistro[] {
-  const porId = new Map<string, CartaRegistro>();
+  a: CartaPublica[],
+  b: CartaPublica[]
+): CartaPublica[] {
+  const porId = new Map<string, CartaPublica>();
   for (const carta of [...a, ...b]) {
     if (!porId.has(carta.id)) porId.set(carta.id, carta);
   }
   return [...porId.values()]
-    .sort((x, y) => y.fecha.localeCompare(x.fecha))
+    .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
     .slice(0, MAX_CARTAS_RECIENTES);
 }
 
@@ -78,7 +78,7 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<CartaFieldErrors>({});
   const [tabActiva, setTabActiva] = useState<TabActiva>("postal");
-  const [postalActual, setPostalActual] = useState<CartaRegistro | null>(null);
+  const [postalActual, setPostalActual] = useState<CartaPublica | null>(null);
   /** true si la postal actual es una respuesta recién llegada (se anima al abrirla). */
   const [postalNueva, setPostalNueva] = useState(false);
   const [sonidoActivo, setSonidoActivo] = useState(false);
@@ -87,7 +87,7 @@ export default function HomePage() {
   const [chispa, setChispa] = useState<{ etiqueta: string | null; n: number }>({ etiqueta: null, n: 0 });
   const cartaRef = useRef<HTMLTextAreaElement>(null);
 
-  const [cartasRecientes, setCartasRecientes] = useState<CartaRegistro[]>([]);
+  const [cartasRecientes, setCartasRecientes] = useState<CartaPublica[]>([]);
   const [cargandoRecientes, setCargandoRecientes] = useState(false);
   const [errorRecientes, setErrorRecientes] = useState<string | null>(null);
 
@@ -98,12 +98,12 @@ export default function HomePage() {
     const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const res = await fetch("/api/carta", {
+      const res = await fetch("/api/cartas", {
         cache: "no-store",
         signal: controller.signal,
       });
       const data = await parseJsonSafe<{
-        cartas?: CartaRegistro[];
+        cartas?: CartaPublica[];
         error?: string;
       }>(res);
 
@@ -117,8 +117,8 @@ export default function HomePage() {
 
       if (data && Array.isArray(data.cartas)) {
         const delServidor = data.cartas;
-        // Se combinan con las ya conocidas: si la consulta llega a otra instancia
-        // del servidor (memoria distinta), las cartas recién enviadas no desaparecen.
+        // Se combinan con las ya conocidas: si la carta recién enviada no se pudo
+        // guardar en Firestore, sigue apareciendo en esta sesión.
         setCartasRecientes((prev) => combinarCartas(delServidor, prev));
       }
     } catch (err) {
@@ -152,7 +152,7 @@ export default function HomePage() {
     if (activo) tocarCascabeles();
   }
 
-  function abrirPostal(item: CartaRegistro) {
+  function abrirPostal(item: CartaPublica) {
     setPostalActual(item);
     setPostalNueva(false);
     setTabActiva("postal");
@@ -245,7 +245,7 @@ export default function HomePage() {
         error?: string;
         fieldErrors?: CartaFieldErrors;
         respuesta?: string;
-        carta?: CartaRegistro;
+        carta?: CartaPublica;
       }>(res);
 
       if (!res.ok || !data?.carta || !data.respuesta) {
@@ -267,7 +267,7 @@ export default function HomePage() {
       }
 
       // La postal muestra el campo «respuesta» que escribió Santa (Gemini o plantilla).
-      const nueva: CartaRegistro = { ...data.carta, respuesta: data.respuesta };
+      const nueva: CartaPublica = { ...data.carta, respuesta: data.respuesta };
       await minimo;
       setPostalActual(nueva);
       setPostalNueva(true);

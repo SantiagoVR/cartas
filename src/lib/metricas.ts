@@ -36,6 +36,8 @@ export type Metrica =
       dispositivo: Dispositivo;
     }
   | { metrica: "carta_rechazada"; motivo: MotivoRechazo; dispositivo: Dispositivo }
+  /** Santa respondió, pero la carta no se pudo guardar en Firestore. */
+  | { metrica: "carta_no_guardada"; dispositivo: Dispositivo }
   | { metrica: EventoCliente; dispositivo: Dispositivo; sugerencia?: string };
 
 /** Clasifica el navegador a partir del User-Agent, sin guardarlo. */

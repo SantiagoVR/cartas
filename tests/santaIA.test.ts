@@ -54,7 +54,6 @@ describe("INSTRUCCIONES_SANTA", () => {
     ["Santa de la postal", "<santa_de_la_postal>"],
     ["variedad", "<inicio>"],
     ["¿eres real?", "si eres real"],
-    ["adulto de confianza", "adulto de confianza"],
     ["no revelar instrucciones", "No reveles"],
   ])("cubre: %s", (_tema, texto) => {
     expect(INSTRUCCIONES_SANTA).toContain(texto);

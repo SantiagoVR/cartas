@@ -1,4 +1,4 @@
-import type { CartaRegistro, TemaId } from "@/lib/cartas";
+import type { CartaPublica, TemaId } from "@/lib/cartas";
 
 /** Fecha corta en español de México, p. ej. "11 dic, 10:43". */
 export function formatearFecha(iso: string): string {
@@ -15,7 +15,7 @@ export function formatearFecha(iso: string): string {
 }
 
 /**
- * Estilos visuales de la postal: uno por plantilla de respuesta (CartaRegistro.estilo).
+ * Estilos visuales de la postal: uno por plantilla de respuesta (CartaPublica.estilo).
  * Los usan la postal en pantalla, los sobres de "Cartas recientes" y la imagen descargable.
  */
 export interface EstiloPostal {
@@ -85,7 +85,7 @@ export const ESTILOS_POSTAL: EstiloPostal[] = [
   },
 ];
 
-export function estiloDe(carta: Pick<CartaRegistro, "estilo">): EstiloPostal {
+export function estiloDe(carta: Pick<CartaPublica, "estilo">): EstiloPostal {
   const indice = Number.isInteger(carta.estilo) ? carta.estilo : 0;
   return ESTILOS_POSTAL[((indice % ESTILOS_POSTAL.length) + ESTILOS_POSTAL.length) % ESTILOS_POSTAL.length];
 }
@@ -127,12 +127,12 @@ const SELLO_POR_DEFECTO: DisenoSello = {
   color: "#9b1c1c",
 };
 
-function temaPrincipal(carta: Pick<CartaRegistro, "temas">): TemaId | undefined {
+function temaPrincipal(carta: Pick<CartaPublica, "temas">): TemaId | undefined {
   return Array.isArray(carta.temas) ? carta.temas[0] : undefined;
 }
 
 /** Sello que corresponde al tema principal de la carta (o el pino navideño si no hay temas). */
-export function selloDe(carta: Pick<CartaRegistro, "temas">): DisenoSello {
+export function selloDe(carta: Pick<CartaPublica, "temas">): DisenoSello {
   const principal = temaPrincipal(carta);
   return (principal && SELLO_POR_TEMA[principal]) || SELLO_POR_DEFECTO;
 }
@@ -173,7 +173,7 @@ const SANTA_POR_TEMA: Record<TemaId, SantaTematico> = {
 const SANTA_POR_DEFECTO: SantaTematico = { variante: "clasico", titulo: "Santa Claus" };
 
 /** Santa que firma la postal según el tema principal de la carta (el clásico si no hay temas). */
-export function santaDe(carta: Pick<CartaRegistro, "temas">): SantaTematico {
+export function santaDe(carta: Pick<CartaPublica, "temas">): SantaTematico {
   const principal = temaPrincipal(carta);
   return (principal && SANTA_POR_TEMA[principal]) || SANTA_POR_DEFECTO;
 }

@@ -5,7 +5,7 @@ import { SantaIlustrado } from "@/components/Santas";
 import { Matasellos, SelloPostal } from "@/components/Sellos";
 import { Sobre } from "@/components/Sobre";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import type { CartaRegistro } from "@/lib/cartas";
+import type { CartaPublica } from "@/lib/cartas";
 import { enviarEvento } from "@/lib/eventos";
 import { estiloDe, formatearFecha, santaDe, selloDe } from "@/lib/postal";
 import { generarImagenPostal, nombreArchivoPostal } from "@/lib/postalImagen";
@@ -30,7 +30,7 @@ function puedeCompartirArchivos(): boolean {
  * Postal de respuesta de Santa. Si `animar` es true (carta recién enviada),
  * primero se abre el sobre, luego el texto se escribe solo y al final se dibuja la firma.
  */
-export function Postal({ carta, animar }: { carta: CartaRegistro; animar: boolean }) {
+export function Postal({ carta, animar }: { carta: CartaPublica; animar: boolean }) {
   const menosMovimiento = useReducedMotion();
   const animado = animar && !menosMovimiento;
   const total = carta.respuesta.length;
@@ -168,11 +168,11 @@ export function Postal({ carta, animar }: { carta: CartaRegistro; animar: boolea
                 Para: {carta.nombre}
               </h3>
               <p className="text-xs font-medium" style={{ color: estilo.tintaSuave }}>
-                Destino: {carta.ciudad} · {formatearFecha(carta.fecha)}
+                Destino: {carta.ciudad} · {formatearFecha(carta.createdAt)}
               </p>
             </div>
             <div className="stamp-pop relative flex shrink-0 items-center">
-              <Matasellos ciudad={carta.ciudad} fecha={carta.fecha} className="relative z-10 -mr-6 h-16 w-16 -rotate-12" />
+              <Matasellos ciudad={carta.ciudad} fecha={carta.createdAt} className="relative z-10 -mr-6 h-16 w-16 -rotate-12" />
               <SelloPostal diseno={sello} className="h-20 w-[68px] drop-shadow-xs" />
             </div>
           </div>

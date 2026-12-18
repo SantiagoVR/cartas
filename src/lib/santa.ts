@@ -1,10 +1,4 @@
-import {
-  MAX_CARTAS_RECIENTES,
-  NUM_ESTILOS_POSTAL,
-  type CartaInput,
-  type CartaRegistro,
-  type TemaId,
-} from "@/lib/cartas";
+import { NUM_ESTILOS_POSTAL, type CartaInput, type TemaId } from "@/lib/cartas";
 
 type PlantillaSanta = (datos: CartaInput) => string;
 
@@ -166,42 +160,4 @@ export function generarRespuesta({ nombre, ciudad, carta }: CartaInput): Respues
     temas: temas.map((t) => t.id),
     estilo: estilo % NUM_ESTILOS_POSTAL,
   };
-}
-
-interface GlobalWithSantaStore {
-  __santaCartasStore?: CartaRegistro[];
-}
-
-const globalForStore = globalThis as unknown as GlobalWithSantaStore;
-
-function getStore(): CartaRegistro[] {
-  if (!globalForStore.__santaCartasStore) {
-    globalForStore.__santaCartasStore = [];
-  }
-  return globalForStore.__santaCartasStore;
-}
-
-export function guardarCarta(input: CartaInput, respuesta: RespuestaSanta): CartaRegistro {
-  const registro: CartaRegistro = {
-    id: crypto.randomUUID(),
-    nombre: input.nombre,
-    ciudad: input.ciudad,
-    carta: input.carta,
-    respuesta: respuesta.texto,
-    temas: respuesta.temas,
-    estilo: respuesta.estilo,
-    fecha: new Date().toISOString(),
-  };
-
-  const store = getStore();
-  store.unshift(registro);
-  if (store.length > MAX_CARTAS_RECIENTES) {
-    store.length = MAX_CARTAS_RECIENTES;
-  }
-
-  return registro;
-}
-
-export function obtenerCartasRecientes(): CartaRegistro[] {
-  return [...getStore()];
 }
