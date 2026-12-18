@@ -63,7 +63,12 @@ import { FieldValue, Timestamp } from "@google-cloud/firestore";
 import { POST } from "@/app/api/carta/route";
 import { GET as GET_CARTAS, dynamic } from "@/app/api/cartas/route";
 import { POST as POST_EVENTO } from "@/app/api/evento/route";
-import { MAX_LLAMADAS_GEMINI_POR_DIA, llamadasGeminiHoy } from "@/lib/topeGemini";
+import { POST as POST_ORTOGRAFIA } from "@/app/api/ortografia/route";
+import {
+  MAX_LLAMADAS_GEMINI_POR_DIA,
+  MAX_REVISIONES_ORTOGRAFIA_POR_DIA,
+  llamadasGeminiHoy,
+} from "@/lib/topeGemini";
 
 const MOVIL =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
@@ -103,6 +108,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
 
   (globalThis as { __santaTopeGemini?: unknown }).__santaTopeGemini = undefined;
+  (globalThis as { __santaTopeOrtografia?: unknown }).__santaTopeOrtografia = undefined;
   gemini.generateContent.mockReset();
   gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA));
   firestore.documentos.length = 0;
@@ -390,6 +396,92 @@ describe("GET /api/cartas", () => {
     expect(res.status).toBe(500);
     expect((await res.json()).error).toMatch(/cartas recientes/);
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/ortografia", () => {
+  const carta = "querido santa me porte bien";
+  const corregida = "Querido Santa, me porté bien.";
+  const revision = (datos: unknown, finishReason = "STOP") =>
+    respuestaGemini(JSON.stringify(datos), finishReason);
+
+  it("devuelve la carta corregida y los cambios", async () => {
+    const cambios = [{ original: "porte", correccion: "porté", motivo: "lleva acento" }];
+    gemini.generateContent.mockResolvedValue(revision({ espanol: true, corregida, cambios }));
+    const res = await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ espanol: true, corregida, cambios });
+
+    const [peticion] = gemini.generateContent.mock.calls[0];
+    expect(peticion.model).toBe("gemini-3.8-flash");
+    expect(peticion.contents).toContain(`<carta>\n${carta}\n</carta>`);
+    expect(peticion.config.responseMimeType).toBe("application/json");
+    expect(peticion.config.temperature).toBe(0);
+    expect(metricas()[0]).toEqual({
+      severity: "INFO",
+      message: "metrica ortografia_revisada",
+      metrica: "ortografia_revisada",
+      resultado: "con_cambios",
+      dispositivo: "movil",
+    });
+  });
+
+  it("avisa cuando la carta no está en español", async () => {
+    gemini.generateContent.mockResolvedValue(revision({ espanol: false, corregida: "", cambios: [] }));
+    const res = await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta: "Dear Santa, I want a bike" }));
+    expect(await res.json()).toEqual({ espanol: false });
+    expect(metricas()[0]).toMatchObject({ resultado: "no_espanol" });
+  });
+
+  it("503 si Gemini falla, se corta o reescribe la carta", async () => {
+    gemini.generateContent.mockRejectedValueOnce(new Error("503 UNAVAILABLE"));
+    gemini.generateContent.mockResolvedValueOnce(revision({ espanol: true, corregida, cambios: [] }, "MAX_TOKENS"));
+    gemini.generateContent.mockResolvedValueOnce(
+      revision({ espanol: true, corregida: "Estimado Papá Noel: fui un niño ejemplar todo el año.", cambios: [] })
+    );
+    for (let i = 0; i < 3; i++) {
+      const res = await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta }));
+      expect(res.status).toBe(503);
+      expect((await res.json()).error).toMatch(/no está disponible/);
+    }
+    expect(metricas().map((m) => m.resultado)).toEqual(["error", "invalida", "invalida"]);
+  });
+
+  it("400 sin carta o con una carta demasiado larga, sin llamar a Gemini", async () => {
+    expect((await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta: "  " }))).status).toBe(400);
+    expect((await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta: "a".repeat(501) }))).status).toBe(400);
+    expect((await POST_ORTOGRAFIA(solicitud("/api/ortografia", "{", { crudo: true }))).status).toBe(400);
+    expect(gemini.generateContent).not.toHaveBeenCalled();
+  });
+
+  it("tiene su propio tope diario, aparte del de las cartas", async () => {
+    gemini.generateContent.mockResolvedValue(revision({ espanol: true, corregida, cambios: [] }));
+    (globalThis as { __santaTopeOrtografia?: unknown }).__santaTopeOrtografia = {
+      dia: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date()),
+      usadas: MAX_REVISIONES_ORTOGRAFIA_POR_DIA,
+    };
+    const res = await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta }));
+    expect(res.status).toBe(503);
+    expect(gemini.generateContent).not.toHaveBeenCalled();
+    expect(llamadasGeminiHoy()).toBe(0);
+    expect(metricas()[0]).toMatchObject({ resultado: "tope_diario" });
+  });
+
+  it("429 a partir de la revisión 11 de la misma IP", async () => {
+    gemini.generateContent.mockResolvedValue(revision({ espanol: true, corregida, cambios: [] }));
+    const mismaIp = "198.51.100.3";
+    for (let i = 0; i < 10; i++) {
+      expect((await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta }, { ip: mismaIp }))).status).toBe(200);
+    }
+    expect((await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta }, { ip: mismaIp }))).status).toBe(429);
+  });
+
+  it("no registra el texto de la carta en los logs", async () => {
+    gemini.generateContent.mockRejectedValue(new Error("fallo"));
+    await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta: "Santa, soy Ximena de Oaxaca" }));
+    const texto = JSON.stringify([log.mock.calls, (console.error as unknown as MockInstance).mock.calls]);
+    expect(texto).not.toContain("Ximena");
+    expect(texto).not.toContain("Oaxaca");
   });
 });
 

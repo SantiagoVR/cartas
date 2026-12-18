@@ -15,6 +15,7 @@ import { Aurora, Paisaje } from "@/components/Escenario";
 import { SnowCap } from "@/components/FestiveIcons";
 import { BotonLuces, MarcoDeLuces, TiraDeLuces, useModoLuces } from "@/components/Luces";
 import { Postal } from "@/components/Postal";
+import { RevisionOrtografia } from "@/components/RevisionOrtografia";
 import { Snowfall } from "@/components/Snowfall";
 import { SobreReciente } from "@/components/SobreReciente";
 import { PieDePagina } from "@/components/TallerSanta";
@@ -456,6 +457,8 @@ export default function HomePage() {
                   required
                   rows={6}
                   maxLength={MAX_CARTA_LENGTH}
+                  lang="es"
+                  spellCheck
                   aria-invalid={Boolean(fieldErrors.carta)}
                   aria-describedby={fieldErrors.carta ? "error-carta" : undefined}
                   value={carta}
@@ -491,7 +494,14 @@ export default function HomePage() {
                       width: `${Math.min(100, (carta.length / MAX_CARTA_LENGTH) * 100)}%`,
                     }}
                   />
-                </div>
+                </div>                <RevisionOrtografia
+                  carta={carta}
+                  deshabilitado={enviando}
+                  onAplicar={(corregida) => {
+                    setCarta(corregida.slice(0, MAX_CARTA_LENGTH));
+                    setFieldErrors((prev) => ({ ...prev, carta: undefined }));
+                  }}
+                />
               </div>
 
               {/* Chips de sugerencias rápidas */}

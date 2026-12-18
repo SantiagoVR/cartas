@@ -43,6 +43,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - **Tu ciudad** (`maxLength={100}`)
   - **Tu carta para Santa** (`textarea` con aspecto de papel de carta: renglones, margen rojo y letra manuscrita; contador en vivo hasta `500` caracteres)
 - **11 chips de sugerencias rápidas** para rellenar o complementar el texto de la carta con un clic; se mecen como esferas navideñas al pasar el cursor. Cada una lleva a un Santa distinto: diez cubren los 10 temas que detecta `santa.ts` (salud, familia, Rodolfo, bondad, comida, juguetes, mascotas, escuela, recuerdo y generosidad), y "Gracias, Santa" no tiene tema, así que muestra al Santa clásico. Viven en `src/lib/sugerencias.ts`, cada una con los temas que debe activar; `npm test` falla si un texto deja de activarlos.
+- **Revisar ortografía** (`RevisionOrtografia.tsx`, `POST /api/ortografia`, `src/lib/ortografia.ts`): botón bajo la carta que la manda a Gemini para corregir solo ortografía, acentos, mayúsculas y puntuación, sin cambiar palabras ni estilo. Muestra cada corrección (original → corrección · motivo pensado para niños) y la persona elige **Aplicar correcciones** o **Dejar como está**; si edita la carta, el resultado desaparece. Solo revisa cartas en español: si no lo está, lo avisa. Respuesta en JSON con esquema; se descarta si no es válida, pasa de 500 caracteres o cambia más del 25 % del texto (sería una reescritura). Límites: 10 revisiones por IP cada 10 minutos y un tope diario propio de 200 (`MAX_REVISIONES_ORTOGRAFIA_POR_DIA`), aparte del de las cartas. Tiempo máximo: 25 s en el servidor y 30 s en el navegador. Si falla, avisa que se puede enviar la carta así. Métrica `ortografia_revisada` con `resultado`. El cuadro de la carta también tiene `lang="es"` y el corrector del navegador.
 - Botón **"Enviar carta al Polo Norte"** con validación en cliente y servidor (misma función `validarCarta` de `src/lib/cartas.ts`).
 - Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre despega entre destellos de colores y el trineo cruza un cielo con estrellas que titilan. Dura al menos 2.6 s para que se vea completa.
 - Después aparece un **mapa de la ruta** de la ciudad escrita en el formulario al Polo Norte: el sobre avanza por el camino dorado a medida que cambian los mensajes de espera (12 %, 42 %, 72 % y 90 % del recorrido). Con «reducir movimiento» no se muestra el sobre animado y el mapa aparece directamente.
@@ -115,6 +116,8 @@ buzon/
     │   ├── api/
     │   │   ├── carta/
     │   │   │   └── route.ts   # POST /api/carta (límites, validación, Gemini, Firestore y métricas)
+    │   │   ├── ortografia/
+    │   │   │   └── route.ts   # POST /api/ortografia: revisión de ortografía con Gemini
     │   │   ├── cartas/
     │   │   │   └── route.ts   # GET /api/cartas: las 20 cartas más recientes de Firestore
     │   │   └── evento/
@@ -148,6 +151,7 @@ buzon/
         ├── postal.ts          # Estilos de postal y sello según el tema
         ├── postalImagen.ts    # Genera la postal como imagen PNG (canvas)
         ├── musica.ts          # Reproductor de villancicos con Web Audio
+        ├── ortografia.ts      # Instrucciones, esquema y validación de la revisión de ortografía
         ├── sonido.ts          # Cascabeles con Web Audio
         ├── villancicos.ts     # Partituras de villancicos de dominio público
         ├── rateLimit.ts       # Límite de envíos por IP en memoria

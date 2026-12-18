@@ -19,6 +19,16 @@ export type RangoLongitud = "corta" | "media" | "larga";
 /** Por qué se usó la plantilla en lugar de Gemini. */
 export type MotivoRespaldo = "tope_diario" | "tiempo" | "error" | "corte" | "bloqueo" | "vacio";
 
+/** Resultado de una revisión de ortografía (POST /api/ortografia). */
+export type ResultadoOrtografia =
+  | "con_cambios"
+  | "sin_cambios"
+  | "no_espanol"
+  | "invalida"
+  | "error"
+  | "tope_diario"
+  | "limite";
+
 export type MotivoRechazo = "limite" | "tamano" | "json" | "validacion" | "error";
 
 export type Metrica =
@@ -36,6 +46,7 @@ export type Metrica =
       dispositivo: Dispositivo;
     }
   | { metrica: "carta_rechazada"; motivo: MotivoRechazo; dispositivo: Dispositivo }
+  | { metrica: "ortografia_revisada"; resultado: ResultadoOrtografia; dispositivo: Dispositivo }
   /** Santa respondió, pero la carta no se pudo guardar en Firestore. */
   | { metrica: "carta_no_guardada"; dispositivo: Dispositivo }
   | { metrica: EventoCliente; dispositivo: Dispositivo; sugerencia?: string };
