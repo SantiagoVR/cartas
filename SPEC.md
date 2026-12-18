@@ -26,6 +26,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - **Cuenta regresiva** a Nochebuena en el encabezado, calculada con la fecha local del navegador (`CuentaRegresiva.tsx`).
 - **Nieve acumulada** sobre el borde de los dos paneles.
 - Botón flotante para activar **sonido de cascabeles** (apagado por defecto; se guarda en `localStorage`; sintetizado con Web Audio en `src/lib/sonido.ts`). La campana se mece al activarlo.
+- Botón flotante **🎶 Villancicos** abajo a la izquierda (`BotonMusica.tsx`), apagado por defecto: toca en bucle villancicos tradicionales de dominio público (Cascabeles, Noche de paz, Les deseamos feliz Navidad y Adornen los salones), sintetizados con Web Audio en `src/lib/musica.ts` (melodía con timbre de cajita musical y bajo suave; sin archivos de audio). Al sonar muestra el título y un botón ⏭ para pasar al siguiente. Se pausa mientras la pestaña está oculta. Las partituras están en `src/lib/villancicos.ts` como texto (`"E5:1 G5:1 | …"`); las pruebas comprueban que cada compás esté completo.
 - **Luces navideñas** (`Luces.tsx`): una tira de focos de colores cuelga a lo ancho de la parte superior (32 focos; 16 en celular). Los dos paneles tienen un **marco de luces** (`MarcoDeLuces`): mide el panel con `ResizeObserver` y reparte un foco cada ~44 px, numerados en el sentido del reloj para que la persecución le dé la vuelta. Por eso el espacio entre paneles es de 48 px, y el margen lateral en celular de 24 px. El botón flotante 💡, junto a la campana, cambia entre 6 modos: Centelleo, Persecución, Alternadas, Ola, Arcoíris y Fijas. El modo se aplica con `data-luces` en el contenedor de la página, y cada foco lleva la clase `.luz`. La elección se guarda en `localStorage` (`buzon:luces`). Con "reducir movimiento" las luces empiezan fijas, pero la persona puede animarlas con el botón.
 - **Microanimaciones** (todas en `globals.css`, sin librerías):
   - estrellas fugaces ocasionales (`Snowfall.tsx`) y un destello dorado que recorre el título;
@@ -146,7 +147,9 @@ buzon/
         ├── metricas.ts        # Métricas anónimas como JSON para Cloud Logging
         ├── postal.ts          # Estilos de postal y sello según el tema
         ├── postalImagen.ts    # Genera la postal como imagen PNG (canvas)
+        ├── musica.ts          # Reproductor de villancicos con Web Audio
         ├── sonido.ts          # Cascabeles con Web Audio
+        ├── villancicos.ts     # Partituras de villancicos de dominio público
         ├── rateLimit.ts       # Límite de envíos por IP en memoria
         ├── santa.ts           # Plantillas de respaldo y detección de temas
         ├── santaIA.ts         # Instrucciones de Santa para Gemini y limpieza del texto

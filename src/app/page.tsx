@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { CuentaRegresiva } from "@/components/CuentaRegresiva";
+import { BotonMusica } from "@/components/BotonMusica";
 import { EscenaEnvio } from "@/components/EscenaEnvio";
 import { Aurora, Paisaje } from "@/components/Escenario";
 import { SnowCap } from "@/components/FestiveIcons";
@@ -693,6 +694,9 @@ export default function HomePage() {
 
       <Paisaje />
       <PieDePagina />
+
+      {/* Villancicos (apagados por defecto) */}
+      <BotonMusica />
 
       {/* Cambia la animación de las luces */}
       <BotonLuces modo={modoLuces} onCambiar={siguienteModoLuces} />
