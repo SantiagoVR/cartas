@@ -492,9 +492,6 @@ export function PieDePagina() {
         El taller de Santa en el Polo Norte: los elfos llevan regalos al trineo, Rodolfo come una
         zanahoria y Santa saluda.
       </p>
-      <p className="absolute inset-x-0 bottom-1.5 text-center text-[10px] font-medium tracking-wide text-slate-500 sm:bottom-2 sm:text-[11px]">
-        Hecho con cariño en el taller del Polo Norte · El Buzón de Santa
-      </p>
     </footer>
   );
 }

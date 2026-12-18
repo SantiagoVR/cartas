@@ -11,7 +11,7 @@ import {
 import { CuentaRegresiva } from "@/components/CuentaRegresiva";
 import { EscenaEnvio } from "@/components/EscenaEnvio";
 import { Aurora, Paisaje } from "@/components/Escenario";
-import { HeaderGarland, SnowCap } from "@/components/FestiveIcons";
+import { SnowCap } from "@/components/FestiveIcons";
 import { BotonLuces, MarcoDeLuces, TiraDeLuces, useModoLuces } from "@/components/Luces";
 import { Postal } from "@/components/Postal";
 import { Snowfall } from "@/components/Snowfall";
@@ -306,7 +306,6 @@ export default function HomePage() {
       <main className="relative z-10 mx-auto max-w-6xl px-6 pt-12 pb-56 sm:px-6 sm:pb-72 lg:px-8 lg:pt-14 lg:pb-80">
         {/* Encabezado */}
         <header className="animate-fade-up print-hide mb-8 text-center lg:mb-10">
-          <HeaderGarland />
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-400/10 px-3.5 py-1 text-xs font-semibold tracking-wider text-amber-200 uppercase backdrop-blur-xs">
             <span aria-hidden="true">✨</span>
             Entrega garantizada en Nochebuena

@@ -26,7 +26,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - **Cuenta regresiva** a Nochebuena en el encabezado, calculada con la fecha local del navegador (`CuentaRegresiva.tsx`).
 - **Nieve acumulada** sobre el borde de los dos paneles.
 - Botón flotante para activar **sonido de cascabeles** (apagado por defecto; se guarda en `localStorage`; sintetizado con Web Audio en `src/lib/sonido.ts`). La campana se mece al activarlo.
-- **Luces navideñas** (`Luces.tsx`): una tira de focos de colores cuelga a lo ancho de la parte superior (32 focos; 16 en celular), y la guirnalda del encabezado usa los mismos modos. Los dos paneles tienen un **marco de luces** (`MarcoDeLuces`): mide el panel con `ResizeObserver` y reparte un foco cada ~44 px, numerados en el sentido del reloj para que la persecución le dé la vuelta. Por eso el espacio entre paneles es de 48 px, y el margen lateral en celular de 24 px. El botón flotante 💡, junto a la campana, cambia entre 6 modos: Centelleo, Persecución, Alternadas, Ola, Arcoíris y Fijas. El modo se aplica con `data-luces` en el contenedor de la página, y cada foco lleva la clase `.luz`. La elección se guarda en `localStorage` (`buzon:luces`). Con "reducir movimiento" las luces empiezan fijas, pero la persona puede animarlas con el botón.
+- **Luces navideñas** (`Luces.tsx`): una tira de focos de colores cuelga a lo ancho de la parte superior (32 focos; 16 en celular). Los dos paneles tienen un **marco de luces** (`MarcoDeLuces`): mide el panel con `ResizeObserver` y reparte un foco cada ~44 px, numerados en el sentido del reloj para que la persecución le dé la vuelta. Por eso el espacio entre paneles es de 48 px, y el margen lateral en celular de 24 px. El botón flotante 💡, junto a la campana, cambia entre 6 modos: Centelleo, Persecución, Alternadas, Ola, Arcoíris y Fijas. El modo se aplica con `data-luces` en el contenedor de la página, y cada foco lleva la clase `.luz`. La elección se guarda en `localStorage` (`buzon:luces`). Con "reducir movimiento" las luces empiezan fijas, pero la persona puede animarlas con el botón.
 - **Microanimaciones** (todas en `globals.css`, sin librerías):
   - estrellas fugaces ocasionales (`Snowfall.tsx`) y un destello dorado que recorre el título;
   - el 🎅 del formulario se ríe de vez en cuando, y el 📮 del estado vacío flota;
@@ -129,7 +129,7 @@ buzon/
     │   ├── EscenaEnvio.tsx    # Envío: sobre, destellos, trineo y mapa de la ruta
     │   ├── Escenario.tsx      # Aurora boreal y paisaje (montañas, colinas y pinos)
     │   ├── TallerSanta.tsx    # Pie de página: taller de Santa con elfos, renos y Santa animados
-    │   ├── FestiveIcons.tsx   # Guirnalda, sello de cera y nieve acumulada (SVG)
+    │   ├── FestiveIcons.tsx   # Sello de cera y nieve acumulada (SVG)
     │   ├── Luces.tsx          # Tira de luces, modos de animación y botón para cambiarlos
     │   ├── Postal.tsx         # Postal: apertura, escritura, firma, imprimir/descargar/compartir
     │   ├── Santas.tsx         # Santa ilustrado con 11 variantes temáticas (SVG)
