@@ -9,19 +9,21 @@ import {
   useState,
 } from "react";
 import { CuentaRegresiva } from "@/components/CuentaRegresiva";
-import { BotonMusica } from "@/components/BotonMusica";
+import { ControlesFlotantes } from "@/components/ControlesFlotantes";
 import { EscenaEnvio } from "@/components/EscenaEnvio";
 import { Aurora, Paisaje } from "@/components/Escenario";
 import { SnowCap } from "@/components/FestiveIcons";
-import { BotonLuces, MarcoDeLuces, TiraDeLuces, useModoLuces } from "@/components/Luces";
+import { MarcoDeLuces, TiraDeLuces, useModoLuces } from "@/components/Luces";
 import { Postal } from "@/components/Postal";
 import { RevisionOrtografia } from "@/components/RevisionOrtografia";
+import { ETIQUETA_TEMPORADA, temporadaLocal, type Temporada } from "@/lib/temporada";
 import { Snowfall } from "@/components/Snowfall";
 import { SobreReciente } from "@/components/SobreReciente";
 import { PieDePagina } from "@/components/TallerSanta";
 import { prefiereMenosMovimiento } from "@/hooks/useReducedMotion";
 import {
   MAX_CARTA_LENGTH,
+  DIAS_RETENCION,
   MAX_CARTAS_RECIENTES,
   MAX_NOMBRE_CIUDAD_LENGTH,
   validarCarta,
@@ -84,6 +86,8 @@ export default function HomePage() {
   /** true si la postal actual es una respuesta recién llegada (se anima al abrirla). */
   const [postalNueva, setPostalNueva] = useState(false);
   const [sonidoActivo, setSonidoActivo] = useState(false);
+  /** Se calcula en el navegador, con la fecha local, después de montar. */
+  const [temporada, setTemporada] = useState<Temporada | null>(null);
   const { modo: modoLuces, siguiente: siguienteModoLuces } = useModoLuces();
   /** Última sugerencia elegida; `n` reinicia la animación de chispas en cada clic. */
   const [chispa, setChispa] = useState<{ etiqueta: string | null; n: number }>({ etiqueta: null, n: 0 });
@@ -145,6 +149,7 @@ export default function HomePage() {
 
   useEffect(() => {
     setSonidoActivo(leerPreferenciaSonido());
+    setTemporada(temporadaLocal());
   }, []);
 
   function alternarSonido() {
@@ -308,9 +313,13 @@ export default function HomePage() {
       <main className="relative z-10 mx-auto max-w-6xl px-6 pt-12 pb-56 sm:px-6 sm:pb-72 lg:px-8 lg:pt-14 lg:pb-80">
         {/* Encabezado */}
         <header className="animate-fade-up print-hide mb-8 text-center lg:mb-10">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-400/10 px-3.5 py-1 text-xs font-semibold tracking-wider text-amber-200 uppercase backdrop-blur-xs">
+          <div
+            className={`mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-400/10 px-3.5 py-1 text-xs font-semibold tracking-wider text-amber-200 uppercase backdrop-blur-xs ${
+              temporada ? "" : "invisible"
+            }`}
+          >
             <span aria-hidden="true">✨</span>
-            Entrega garantizada en Nochebuena
+            {ETIQUETA_TEMPORADA[temporada ?? "preparativos"]}
           </div>
           <h1 className="titulo-brillo font-serif text-3xl font-bold tracking-tight text-amber-100 drop-shadow-[0_2px_12px_rgba(245,158,11,0.22)] sm:text-4xl lg:text-5xl">
             El Buzón de Santa
@@ -556,6 +565,12 @@ export default function HomePage() {
                   </>
                 )}
               </button>
+              <p className="text-center text-xs leading-5 text-slate-400">
+                <span aria-hidden="true">🔒 </span>
+                Guardamos tu carta {DIAS_RETENCION} días y después se borra. Si los elfos la
+                revisan y es apta, aparece en «Cartas recientes» solo con tu nombre de pila y tu
+                ciudad.
+              </p>
             </form>
           </section>
 
@@ -685,6 +700,11 @@ export default function HomePage() {
                   </p>
                 </div>
               ) : (
+                <>
+                <p className="mb-3 text-xs leading-5 text-slate-400">
+                  Mostramos solo cartas revisadas por los elfos, con el nombre de pila y la ciudad.
+                  Se borran a los {DIAS_RETENCION} días.
+                </p>
                 <ul className="night-scrollbar max-h-[520px] space-y-4 overflow-y-auto px-1 pt-1 pb-2">
                   {cartasRecientes.map((item, indice) => (
                     <SobreReciente
@@ -696,6 +716,7 @@ export default function HomePage() {
                     />
                   ))}
                 </ul>
+                </>
               )}
             </div>
           </section>
@@ -705,29 +726,12 @@ export default function HomePage() {
       <Paisaje />
       <PieDePagina />
 
-      {/* Villancicos (apagados por defecto) */}
-      <BotonMusica />
-
-      {/* Cambia la animación de las luces */}
-      <BotonLuces modo={modoLuces} onCambiar={siguienteModoLuces} />
-
-      {/* Sonido de cascabeles (apagado por defecto) */}
-      <button
-        type="button"
-        onClick={alternarSonido}
-        aria-pressed={sonidoActivo}
-        aria-label={sonidoActivo ? "Desactivar sonido de cascabeles" : "Activar sonido de cascabeles"}
-        title={sonidoActivo ? "Sonido activado" : "Sonido desactivado"}
-        className="print-hide fixed right-3 bottom-3 z-30 flex h-10 w-10 sm:right-4 sm:bottom-4 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-amber-300/40 bg-[#0F1E3A]/90 text-xl shadow-lg shadow-black/40 backdrop-blur-md transition hover:scale-105 hover:border-amber-300/70 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
-      >
-        <span
-          key={sonidoActivo ? "on" : "off"}
-          aria-hidden="true"
-          className={sonidoActivo ? "campana-suena" : undefined}
-        >
-          {sonidoActivo ? "🔔" : "🔕"}
-        </span>
-      </button>
-    </div>
+      {/* Villancicos, luces y cascabeles (en celular, plegados en un botón) */}
+      <ControlesFlotantes
+        modoLuces={modoLuces}
+        onCambiarLuces={siguienteModoLuces}
+        sonidoActivo={sonidoActivo}
+        onAlternarSonido={alternarSonido}
+      />    </div>
   );
 }

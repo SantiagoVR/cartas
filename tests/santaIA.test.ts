@@ -9,6 +9,7 @@ import {
   mensajeCarta,
 } from "@/lib/santaIA";
 import { santaDe } from "@/lib/postal";
+import { CONTEXTO_TEMPORADA } from "@/lib/temporada";
 
 const PARRAFO =
   "¡Jo, jo, jo, Ana! Qué alegría recibir tu carta desde Toluca. Los elfos ya están trabajando en el taller.";
@@ -31,20 +32,37 @@ describe("mensajeCarta", () => {
   });
 
   it("elige la forma de empezar y de despedirse con el número aleatorio", () => {
-    const primero = mensajeCarta(datos, chef, () => 0);
+    const despedidas = DESPEDIDAS.preparativos;
+    const primero = mensajeCarta(datos, chef, () => 0, "preparativos");
     expect(primero).toContain(`<inicio>Empieza ${INICIOS[0]}.</inicio>`);
-    expect(primero).toContain(`<despedida>Despídete ${DESPEDIDAS[0]}.</despedida>`);
-    const ultimo = mensajeCarta(datos, chef, () => 0.9999);
+    expect(primero).toContain(`<despedida>Despídete ${despedidas[0]}.</despedida>`);
+    const ultimo = mensajeCarta(datos, chef, () => 0.9999, "preparativos");
     expect(ultimo).toContain(INICIOS[INICIOS.length - 1]);
-    expect(ultimo).toContain(DESPEDIDAS[DESPEDIDAS.length - 1]);
+    expect(ultimo).toContain(despedidas[despedidas.length - 1]);
   });
 
-  it("con el azar real usa siempre opciones válidas", () => {
-    for (let i = 0; i < 50; i++) {
-      const m = mensajeCarta(datos, chef);
-      expect(INICIOS.some((x) => m.includes(x))).toBe(true);
-      expect(DESPEDIDAS.some((x) => m.includes(x))).toBe(true);
+  it("con el azar real usa siempre opciones válidas de su temporada", () => {
+    for (const temporada of ["preparativos", "nochebuena", "navidad", "despues"] as const) {
+      for (let i = 0; i < 30; i++) {
+        const m = mensajeCarta(datos, chef, Math.random, temporada);
+        expect(INICIOS.some((x) => m.includes(x))).toBe(true);
+        expect(DESPEDIDAS[temporada].some((x) => m.includes(x))).toBe(true);
+      }
     }
+  });
+
+  it("indica la temporada; después de Navidad no promete el viaje de Nochebuena", () => {
+    expect(mensajeCarta(datos, chef, Math.random, "preparativos")).toContain(
+      `<temporada>${CONTEXTO_TEMPORADA.preparativos}</temporada>`
+    );
+    expect(mensajeCarta(datos, chef, Math.random, "despues")).toContain("ya repartiste los regalos");
+    for (const temporada of ["navidad", "despues"] as const) {
+      expect(DESPEDIDAS[temporada].join(" ")).not.toMatch(/pasarán cerca|Nochebuena/);
+    }
+  });
+
+  it("pide llamar a la persona solo por su nombre de pila", () => {
+    expect(INSTRUCCIONES_SANTA).toContain("solo por su nombre de pila");
   });
 });
 

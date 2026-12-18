@@ -1,58 +1,40 @@
 /**
  * Cartas guardadas en Firestore (colección `cartas` de la base de datos `cartas`).
  * Solo para el servidor: lo usan src/app/api/carta/route.ts y src/app/api/cartas/route.ts.
- * Se autentica con ADC (cuenta de servicio de Cloud Run, o gcloud en local); sin llaves.
+ *
+ * - Cada carta se borra sola a los DIAS_RETENCION días (campo `expiraEn` con
+ *   política TTL de Firestore; mientras tanto, la lectura ya las ignora).
+ * - En "Cartas recientes" solo aparecen las que la moderación marcó como
+ *   publicables, con el nombre de pila y sin apellidos en la respuesta.
  */
-import { FieldValue, Firestore, Timestamp } from "@google-cloud/firestore";
+import { FieldValue, Timestamp } from "@google-cloud/firestore";
 import {
+  DIAS_RETENCION,
   MAX_CARTAS_RECIENTES,
   NUM_ESTILOS_POSTAL,
   type CartaInput,
   type CartaPublica,
   type TemaId,
 } from "@/lib/cartas";
+import { conTiempoMaximo, obtenerFirestore } from "@/lib/firestore";
+import { nombreDePila, quitarApellidos, type Moderacion } from "@/lib/moderacion";
 import type { RespuestaSanta } from "@/lib/santa";
 
-export const PROYECTO_FIRESTORE = "carta-santa-026";
-export const BASE_DE_DATOS_FIRESTORE = "cartas";
 export const COLECCION_CARTAS = "cartas";
-/** Si Firestore no contesta en este tiempo, la operación se da por fallida. */
-export const TIEMPO_MAXIMO_FIRESTORE_MS = 5_000;
-
-let cliente: Firestore | null = null;
-
-function obtenerFirestore(): Firestore {
-  cliente ??= new Firestore({
-    projectId: PROYECTO_FIRESTORE,
-    databaseId: BASE_DE_DATOS_FIRESTORE,
-  });
-  return cliente;
-}
-
-class TiempoAgotado extends Error {
-  constructor(operacion: string) {
-    super(`Firestore no respondió en ${TIEMPO_MAXIMO_FIRESTORE_MS} ms (${operacion}).`);
-    this.name = "TiempoAgotado";
-  }
-}
-
-async function conTiempoMaximo<T>(promesa: Promise<T>, operacion: string): Promise<T> {
-  let temporizador: ReturnType<typeof setTimeout> | undefined;
-  const limite = new Promise<never>((_, rechazar) => {
-    temporizador = setTimeout(() => rechazar(new TiempoAgotado(operacion)), TIEMPO_MAXIMO_FIRESTORE_MS);
-  });
-  try {
-    return await Promise.race([promesa, limite]);
-  } finally {
-    clearTimeout(temporizador);
-  }
-}
+const RETENCION_MS = DIAS_RETENCION * 24 * 60 * 60 * 1000;
+/**
+ * Cartas recientes que se leen para elegir las publicables. Como muchas no se
+ * publican, se leen más de las que se muestran.
+ */
+const CARTAS_A_REVISAR = 100;
 
 /** Guarda la carta con su respuesta; `createdAt` lo pone el servidor de Firestore. */
 export async function guardarCartaFirestore(
   id: string,
   datos: CartaInput,
-  respuesta: RespuestaSanta
+  respuesta: RespuestaSanta,
+  moderacion: Moderacion,
+  ahora: Date = new Date()
 ): Promise<void> {
   const documento = obtenerFirestore().collection(COLECCION_CARTAS).doc(id);
   await conTiempoMaximo(
@@ -63,7 +45,10 @@ export async function guardarCartaFirestore(
       respuesta: respuesta.texto,
       temas: respuesta.temas,
       estilo: respuesta.estilo,
+      publicable: moderacion.publicable,
+      moderacion: moderacion.motivo,
       createdAt: FieldValue.serverTimestamp(),
+      expiraEn: Timestamp.fromDate(new Date(ahora.getTime() + RETENCION_MS)),
     }),
     "guardar"
   );
@@ -73,15 +58,19 @@ function texto(valor: unknown): string {
   return typeof valor === "string" ? valor : "";
 }
 
-/** Convierte un documento en lo que ve el navegador; nunca incluye el texto de la carta. */
+/**
+ * Convierte un documento en lo que ve el público: nombre de pila, ciudad y
+ * respuesta sin apellidos. Nunca incluye el texto de la carta.
+ */
 export function aCartaPublica(id: string, datos: Record<string, unknown>): CartaPublica {
   const estilo = datos.estilo;
   const createdAt = datos.createdAt;
+  const nombre = texto(datos.nombre);
   return {
     id,
-    nombre: texto(datos.nombre),
+    nombre: nombreDePila(nombre),
     ciudad: texto(datos.ciudad),
-    respuesta: texto(datos.respuesta),
+    respuesta: quitarApellidos(texto(datos.respuesta), nombre),
     createdAt: createdAt instanceof Timestamp ? createdAt.toDate().toISOString() : "",
     temas: Array.isArray(datos.temas)
       ? (datos.temas.filter((t) => typeof t === "string") as TemaId[])
@@ -93,15 +82,30 @@ export function aCartaPublica(id: string, datos: Record<string, unknown>): Carta
   };
 }
 
-/** Las cartas más recientes, de la más nueva a la más antigua. */
+/** Publicable y todavía dentro de los días de retención. */
+export function esVisible(datos: Record<string, unknown>, ahora: Date = new Date()): boolean {
+  if (datos.publicable !== true) return false;
+  const limite = datos.expiraEn instanceof Timestamp
+    ? datos.expiraEn.toMillis()
+    : datos.createdAt instanceof Timestamp
+      ? datos.createdAt.toMillis() + RETENCION_MS
+      : 0;
+  return limite > ahora.getTime();
+}
+
+/** Las cartas publicables más recientes, de la más nueva a la más antigua. */
 export async function obtenerCartasRecientes(
-  limite = MAX_CARTAS_RECIENTES
+  limite = MAX_CARTAS_RECIENTES,
+  ahora: Date = new Date()
 ): Promise<CartaPublica[]> {
   const consulta = obtenerFirestore()
     .collection(COLECCION_CARTAS)
     .orderBy("createdAt", "desc")
-    .limit(limite)
-    .select("nombre", "ciudad", "respuesta", "createdAt", "temas", "estilo");
+    .limit(CARTAS_A_REVISAR)
+    .select("nombre", "ciudad", "respuesta", "createdAt", "temas", "estilo", "publicable", "expiraEn");
   const resultado = await conTiempoMaximo(consulta.get(), "leer");
-  return resultado.docs.map((doc) => aCartaPublica(doc.id, doc.data()));
+  return resultado.docs
+    .filter((doc) => esVisible(doc.data(), ahora))
+    .slice(0, limite)
+    .map((doc) => aCartaPublica(doc.id, doc.data()));
 }

@@ -9,6 +9,7 @@
  * Solo temas, estilo, tipo de dispositivo y rangos de longitud.
  */
 
+import type { MotivoModeracion } from "@/lib/moderacion";
 import type { TemaId } from "@/lib/cartas";
 import type { EventoCliente } from "@/lib/eventos";
 
@@ -43,6 +44,9 @@ export type Metrica =
       /** Solo cuando origen es "plantilla". */
       respaldo?: MotivoRespaldo;
       longitud: RangoLongitud;
+      /** Si la moderación permitió mostrarla en "Cartas recientes", y por qué. */
+      publicable: boolean;
+      moderacion: MotivoModeracion | "error" | "tope_diario";
       dispositivo: Dispositivo;
     }
   | { metrica: "carta_rechazada"; motivo: MotivoRechazo; dispositivo: Dispositivo }

@@ -5,6 +5,7 @@
 
 import type { CartaInput } from "@/lib/cartas";
 import type { SantaTematico, VarianteSanta } from "@/lib/postal";
+import { CONTEXTO_TEMPORADA, temporadaEnMexico, type Temporada } from "@/lib/temporada";
 
 /** Longitud máxima de la respuesta que se muestra en la postal. */
 export const MAX_RESPUESTA_IA = 1400;
@@ -13,7 +14,8 @@ export const INSTRUCCIONES_SANTA = `Eres Santa Claus y respondes, desde el Polo 
 
 Cómo escribir la respuesta:
 - En español, cálido, alegre y cercano, como Santa de verdad.
-- Dirígete a la persona por su nombre y menciona su ciudad. La ciudad es de donde te escriben; tú siempre estás en el Polo Norte.
+- Dirígete a la persona solo por su nombre de pila (el primer nombre, sin apellidos) y menciona su ciudad. La ciudad es de donde te escriben; tú siempre estás en el Polo Norte.
+- Ten en cuenta la fecha que indica <temporada>: no hables del viaje de Nochebuena como algo por venir si ya pasó.
 - Responde a lo que cuenta la carta de forma concreta: sus deseos, preguntas, logros o preocupaciones. Que se note que la leíste.
 - Puedes mencionar a Rodolfo, los elfos, la señora Claus, el taller o el trineo.
 - Entre 90 y 150 palabras, en 2 o 3 párrafos separados por una línea en blanco, más la posdata.
@@ -69,14 +71,35 @@ export const INICIOS = [
   "contando cómo llegó la carta al Polo Norte (en el trineo del correo, con los elfos carteros…)",
 ] as const;
 
-/** Formas de despedirse antes de la posdata. */
-export const DESPEDIDAS = [
+/** Formas de despedirse antes de la posdata, según la temporada. */
+const DESPEDIDAS_COMUNES = [
   "con un abrazo enorme desde el Polo Norte",
-  "deseándole una Navidad llena de alegría junto a quienes quiere",
-  "recordándole que Rodolfo y tú pasarán cerca de su ciudad en Nochebuena",
   "con una frase sobre la magia de la Navidad",
   "animándole a seguir siendo como es",
 ] as const;
+
+export const DESPEDIDAS: Record<Temporada, readonly string[]> = {
+  preparativos: [
+    ...DESPEDIDAS_COMUNES,
+    "deseándole una Navidad llena de alegría junto a quienes quiere",
+    "recordándole que Rodolfo y tú pasarán cerca de su ciudad en Nochebuena",
+  ],
+  nochebuena: [
+    ...DESPEDIDAS_COMUNES,
+    "deseándole una Nochebuena llena de alegría junto a quienes quiere",
+    "contándole que esta noche Rodolfo y tú pasarán cerca de su ciudad",
+  ],
+  navidad: [
+    ...DESPEDIDAS_COMUNES,
+    "deseándole que disfrute mucho este día de Navidad",
+    "deseándole un feliz Año Nuevo lleno de cosas buenas",
+  ],
+  despues: [
+    ...DESPEDIDAS_COMUNES,
+    "deseándole un feliz Año Nuevo lleno de cosas buenas",
+    "diciéndole que ya esperas con ilusión su carta de la próxima Navidad",
+  ],
+};
 
 function elegir<T>(opciones: readonly T[], aleatorio: () => number): T {
   return opciones[Math.min(opciones.length - 1, Math.floor(aleatorio() * opciones.length))];
@@ -84,21 +107,23 @@ function elegir<T>(opciones: readonly T[], aleatorio: () => number): T {
 
 /**
  * Mensaje del usuario: los datos van delimitados para que el modelo no los tome
- * como órdenes. Incluye el Santa de la postal y una forma de empezar y de
- * despedirse elegidas al azar.
+ * como órdenes. Incluye la temporada, el Santa de la postal y una forma de
+ * empezar y de despedirse elegidas al azar.
  */
 export function mensajeCarta(
   { nombre, ciudad, carta }: CartaInput,
   santa: SantaTematico,
-  aleatorio: () => number = Math.random
+  aleatorio: () => number = Math.random,
+  temporada: Temporada = temporadaEnMexico()
 ): string {
   return [
     "Responde esta carta.",
     `<nombre>${nombre}</nombre>`,
     `<ciudad>${ciudad}</ciudad>`,
+    `<temporada>${CONTEXTO_TEMPORADA[temporada]}</temporada>`,
     `<santa_de_la_postal>${santa.titulo}: ${DESCRIPCION_SANTA[santa.variante]}</santa_de_la_postal>`,
     `<inicio>Empieza ${elegir(INICIOS, aleatorio)}.</inicio>`,
-    `<despedida>Despídete ${elegir(DESPEDIDAS, aleatorio)}.</despedida>`,
+    `<despedida>Despídete ${elegir(DESPEDIDAS[temporada], aleatorio)}.</despedida>`,
     `<carta>\n${carta}\n</carta>`,
   ].join("\n");
 }

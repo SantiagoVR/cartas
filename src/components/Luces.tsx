@@ -201,7 +201,7 @@ export function BotonLuces({ modo, onCambiar }: { modo: ModoLuces; onCambiar: ()
       onClick={onCambiar}
       aria-label={`Luces: ${nombre}. Cambiar a ${siguiente}`}
       title={`Cambiar luces (siguiente: ${siguiente})`}
-      className="print-hide fixed right-[60px] bottom-3 z-30 flex h-10 items-center gap-1.5 rounded-full border border-amber-300/40 bg-[#0F1E3A]/90 px-3 text-sm font-semibold text-amber-100 shadow-lg shadow-black/40 backdrop-blur-md transition hover:scale-105 hover:border-amber-300/70 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none sm:right-[68px] sm:bottom-4 sm:h-11"
+      className="flex h-10 items-center gap-1.5 rounded-full border border-amber-300/40 bg-[#0F1E3A]/90 px-3 text-sm font-semibold text-amber-100 shadow-lg shadow-black/40 backdrop-blur-md transition hover:scale-105 hover:border-amber-300/70 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none sm:h-11"
     >
       <span key={modo} aria-hidden="true" className="foco-cambia text-lg">
         💡

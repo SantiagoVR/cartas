@@ -10,10 +10,18 @@ import {
   type MotivoRechazo,
   type MotivoRespaldo,
 } from "@/lib/metricas";
+import {
+  ESQUEMA_MODERACION,
+  INSTRUCCIONES_MODERACION,
+  mensajeModeracion,
+  validarModeracion,
+  type Moderacion,
+  type MotivoModeracion,
+} from "@/lib/moderacion";
 import { santaDe, type SantaTematico } from "@/lib/postal";
-import { obtenerIpCliente, verificarLimite } from "@/lib/rateLimit";
+import { obtenerIpCliente, verificarLimiteCompartido } from "@/lib/rateLimit";
 import { INSTRUCCIONES_SANTA, limpiarRespuestaIA, mensajeCarta } from "@/lib/santaIA";
-import { reservarLlamadaGemini } from "@/lib/topeGemini";
+import { MAX_MODERACIONES_POR_DIA, reservarLlamadaGemini } from "@/lib/topeGemini";
 
 /** Modelo de Gemini que escribe las respuestas de Santa. */
 const MODELO_GEMINI = "gemini-3.8-flash";
@@ -25,6 +33,11 @@ const UBICACION_VERTEX = "global";
  * entre 4 y 12 s; el navegador espera hasta 30 s (REQUEST_TIMEOUT_MS en page.tsx).
  */
 const TIEMPO_MAXIMO_GEMINI_MS = 20_000;
+/**
+ * La moderación corre al mismo tiempo que la respuesta y puede tardar un poco
+ * más; si se pasa, la carta no se publica (la persona igual recibe su postal).
+ */
+const TIEMPO_MAXIMO_MODERACION_MS = 25_000;
 
 let clienteGemini: GoogleGenAI | null = null;
 
@@ -55,7 +68,7 @@ const MOTIVOS_BLOQUEO = new Set<string>([
  * el motivo y se usa una plantilla.
  */
 async function escribirConGemini(datos: CartaInput, santa: SantaTematico): Promise<ResultadoGemini> {
-  if (!reservarLlamadaGemini()) return { respaldo: "tope_diario" };
+  if (!(await reservarLlamadaGemini())) return { respaldo: "tope_diario" };
 
   try {
     const resultado = await obtenerClienteGemini().models.generateContent({
@@ -89,6 +102,45 @@ async function escribirConGemini(datos: CartaInput, santa: SantaTematico): Promi
     const nombre = (err as { name?: unknown } | null)?.name;
     const esTiempo = nombre === "AbortError" || nombre === "TimeoutError";
     return { respaldo: esTiempo ? "tiempo" : "error" };
+  }
+}
+
+type ResultadoModeracion = Moderacion | { publicable: false; motivo: "error" | "tope_diario" };
+
+/**
+ * Pregunta a Gemini si la carta se puede publicar en "Cartas recientes". Corre
+ * al mismo tiempo que la respuesta de Santa. Ante cualquier falla, no se publica.
+ */
+async function moderarConGemini(datos: CartaInput): Promise<ResultadoModeracion> {
+  if (!(await reservarLlamadaGemini(new Date(), MAX_MODERACIONES_POR_DIA, "moderacion"))) {
+    return { publicable: false, motivo: "tope_diario" };
+  }
+  try {
+    const resultado = await obtenerClienteGemini().models.generateContent({
+      model: MODELO_GEMINI,
+      contents: mensajeModeracion(datos),
+      config: {
+        systemInstruction: INSTRUCCIONES_MODERACION,
+        temperature: 0,
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: "application/json",
+        responseSchema: ESQUEMA_MODERACION,
+        abortSignal: AbortSignal.timeout(TIEMPO_MAXIMO_MODERACION_MS),
+      },
+    });
+    const moderacion =
+      resultado.candidates?.[0]?.finishReason === FinishReason.STOP
+        ? validarModeracion(resultado.text)
+        : null;
+    // Si los filtros de Gemini cortan la respuesta, la carta tampoco se publica.
+    return moderacion ?? { publicable: false, motivo: "error" };
+  } catch (err) {
+    console.error(
+      "Error al moderar la carta con Gemini; no se publicará:",
+      err instanceof Error ? err.message : err
+    );
+    return { publicable: false, motivo: "error" };
   }
 }
 
@@ -142,7 +194,7 @@ export async function POST(request: Request) {
   const rechazar = (motivo: MotivoRechazo) =>
     registrarMetrica({ metrica: "carta_rechazada", motivo, dispositivo });
 
-  const limite = verificarLimite(
+  const limite = await verificarLimiteCompartido(
     `carta:${obtenerIpCliente(request)}`,
     MAX_CARTAS_POR_VENTANA,
     VENTANA_MS
@@ -202,7 +254,10 @@ export async function POST(request: Request) {
     // La plantilla aporta los temas (Santa ilustrado y sello), el estilo de la postal
     // y el texto de respaldo si Gemini no responde.
     const plantilla = generarRespuesta(validacion.datos);
-    const gemini = await escribirConGemini(validacion.datos, santaDe(plantilla));
+    const [gemini, moderacion] = await Promise.all([
+      escribirConGemini(validacion.datos, santaDe(plantilla)),
+      moderarConGemini(validacion.datos),
+    ]);
     const respuesta = "texto" in gemini ? { ...plantilla, texto: gemini.texto } : plantilla;
     const registro: CartaPublica = {
       id: crypto.randomUUID(),
@@ -216,7 +271,13 @@ export async function POST(request: Request) {
 
     // Si Firestore falla, Santa responde igual: el error solo queda en los logs.
     try {
-      await guardarCartaFirestore(registro.id, validacion.datos, respuesta);
+      await guardarCartaFirestore(registro.id, validacion.datos, respuesta, {
+        publicable: moderacion.publicable,
+        // "error" y "tope_diario" se guardan como "otro": la carta no se revisó.
+        motivo: (moderacion.motivo === "error" || moderacion.motivo === "tope_diario"
+          ? "otro"
+          : moderacion.motivo) as MotivoModeracion,
+      });
     } catch (err) {
       console.error(
         "No se pudo guardar la carta en Firestore; la respuesta de Santa se entrega igual:",
@@ -235,6 +296,8 @@ export async function POST(request: Request) {
         ? { origen: "ia" as const }
         : { origen: "plantilla" as const, respaldo: gemini.respaldo }),
       longitud: rangoLongitud(validacion.datos.carta.length),
+      publicable: moderacion.publicable,
+      moderacion: moderacion.motivo,
       dispositivo,
     });
 

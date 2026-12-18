@@ -32,7 +32,7 @@ export function BotonMusica() {
   const titulo = VILLANCICOS[estado.indice].titulo;
 
   return (
-    <div className="print-hide fixed bottom-3 left-3 z-30 flex items-center gap-2 sm:bottom-4 sm:left-4">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         onClick={() => (estado.sonando ? detenerMusica() : iniciarMusica())}

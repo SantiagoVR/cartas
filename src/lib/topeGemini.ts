@@ -2,11 +2,12 @@
  * Tope diario de llamadas a Gemini para acotar el costo.
  *
  * Al llegar al tope, Santa responde con las plantillas hasta el día siguiente
- * (hora del centro de México). El contador vive en memoria: con
- * `--max-instances 1` es un tope global, pero se reinicia si la instancia se
- * reinicia o se vuelve a desplegar. La alerta de presupuesto en Google Cloud
- * es la segunda red de seguridad.
+ * (hora del centro de México). El contador vive en Firestore (src/lib/contadores.ts),
+ * así que es global entre instancias y sobrevive a los despliegues. Si Firestore
+ * falla, se usa un contador en memoria de la instancia. La alerta de presupuesto
+ * en Google Cloud es la segunda red de seguridad.
  */
+import { incrementarContador } from "@/lib/contadores";
 
 /**
  * Llamadas a Gemini permitidas por día. Cada carta cuesta aproximadamente
@@ -21,8 +22,14 @@ export const MAX_LLAMADAS_GEMINI_POR_DIA = 100;
  */
 export const MAX_REVISIONES_ORTOGRAFIA_POR_DIA = 200;
 
+/**
+ * Revisiones de contenido antes de publicar una carta en "Cartas recientes";
+ * una por carta. Cada una cuesta ≈ 0.1 centavos de dólar.
+ */
+export const MAX_MODERACIONES_POR_DIA = 300;
+
 /** Cada uso de Gemini lleva su propio contador. */
-export type UsoGemini = "cartas" | "ortografia";
+export type UsoGemini = "cartas" | "ortografia" | "moderacion";
 
 const ZONA_HORARIA = "America/Mexico_City";
 
@@ -34,11 +41,13 @@ interface Contador {
 interface GlobalConTope {
   __santaTopeGemini?: Contador;
   __santaTopeOrtografia?: Contador;
+  __santaTopeModeracion?: Contador;
 }
 
 const CLAVE_GLOBAL = {
   cartas: "__santaTopeGemini",
   ortografia: "__santaTopeOrtografia",
+  moderacion: "__santaTopeModeracion",
 } as const satisfies Record<UsoGemini, keyof GlobalConTope>;
 
 const globalConTope = globalThis as unknown as GlobalConTope;
@@ -55,12 +64,36 @@ export function diaActual(ahora: Date = new Date()): string {
   return formatoDia.format(ahora);
 }
 
+/** Id del contador del día en Firestore, por ejemplo `tope_cartas_2026-12-18`. */
+export function idTopeDiario(uso: UsoGemini, ahora: Date = new Date()): string {
+  return `tope_${uso}_${diaActual(ahora)}`;
+}
+
 /**
  * Reserva una llamada del día. Devuelve false si ya se alcanzó el tope.
  * Se reserva antes de llamar, así que también cuentan las llamadas que fallan
  * (también cuestan).
  */
-export function reservarLlamadaGemini(
+export async function reservarLlamadaGemini(
+  ahora: Date = new Date(),
+  maximo: number = MAX_LLAMADAS_GEMINI_POR_DIA,
+  uso: UsoGemini = "cartas"
+): Promise<boolean> {
+  try {
+    // El contador se borra dos días después (política TTL de Firestore).
+    const expira = new Date(ahora.getTime() + 2 * 24 * 60 * 60 * 1000);
+    return (await incrementarContador(idTopeDiario(uso, ahora), expira)) <= maximo;
+  } catch (err) {
+    console.error(
+      "No se pudo usar el tope diario en Firestore; se usa el de la instancia:",
+      err instanceof Error ? err.message : err
+    );
+    return reservarEnMemoria(ahora, maximo, uso);
+  }
+}
+
+/** Tope en memoria de la instancia: solo si Firestore no responde. */
+export function reservarEnMemoria(
   ahora: Date = new Date(),
   maximo: number = MAX_LLAMADAS_GEMINI_POR_DIA,
   uso: UsoGemini = "cartas"
@@ -77,7 +110,7 @@ export function reservarLlamadaGemini(
   return true;
 }
 
-/** Llamadas usadas hoy (para pruebas y diagnóstico). */
+/** Llamadas usadas hoy según el contador en memoria (para pruebas y diagnóstico). */
 export function llamadasGeminiHoy(ahora: Date = new Date(), uso: UsoGemini = "cartas"): number {
   const contador = globalConTope[CLAVE_GLOBAL[uso]];
   return contador && contador.dia === diaActual(ahora) ? contador.usadas : 0;

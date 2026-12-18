@@ -12,6 +12,7 @@ const VENTANA_MS = 10 * 60 * 1000;
  * válido, sin devolver datos; los inválidos o excesivos se ignoran.
  */
 export async function POST(request: Request) {
+  // Los eventos son anónimos y no cuestan: su límite basta en la memoria de cada instancia.
   const limite = verificarLimite(
     `evento:${obtenerIpCliente(request)}`,
     MAX_EVENTOS_POR_VENTANA,

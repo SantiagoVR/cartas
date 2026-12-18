@@ -8,7 +8,7 @@ import {
   mensajeOrtografia,
   validarRevision,
 } from "@/lib/ortografia";
-import { obtenerIpCliente, verificarLimite } from "@/lib/rateLimit";
+import { obtenerIpCliente, verificarLimiteCompartido } from "@/lib/rateLimit";
 import { MAX_REVISIONES_ORTOGRAFIA_POR_DIA, reservarLlamadaGemini } from "@/lib/topeGemini";
 
 /** Modelo de Gemini que revisa la ortografía. */
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   const registrar = (resultado: ResultadoOrtografia) =>
     registrarMetrica({ metrica: "ortografia_revisada", resultado, dispositivo });
 
-  const limite = verificarLimite(
+  const limite = await verificarLimiteCompartido(
     `ortografia:${obtenerIpCliente(request)}`,
     MAX_REVISIONES_POR_VENTANA,
     VENTANA_MS
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!reservarLlamadaGemini(new Date(), MAX_REVISIONES_ORTOGRAFIA_POR_DIA, "ortografia")) {
+  if (!(await reservarLlamadaGemini(new Date(), MAX_REVISIONES_ORTOGRAFIA_POR_DIA, "ortografia"))) {
     registrar("tope_diario");
     return NextResponse.json({ error: NO_DISPONIBLE }, { status: 503 });
   }

@@ -8,6 +8,8 @@ export const MAX_CARTA_LENGTH = 500;
 export const MAX_NOMBRE_CIUDAD_LENGTH = 100;
 /** Cartas que devuelve GET /api/cartas y que muestra la pestaña "Cartas recientes". */
 export const MAX_CARTAS_RECIENTES = 20;
+/** Días que se guarda cada carta en Firestore antes de borrarse. */
+export const DIAS_RETENCION = 10;
 
 export interface CartaInput {
   nombre: string;

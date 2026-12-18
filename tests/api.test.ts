@@ -1,15 +1,22 @@
 import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 // Gemini simulado: las pruebas nunca llaman a Vertex AI.
+// La moderación (antes de publicar) va a su propio simulacro, `moderar`.
 const gemini = vi.hoisted(() => ({
   generateContent: vi.fn(),
+  moderar: vi.fn(),
   opciones: [] as unknown[],
 }));
 
 vi.mock("@google/genai", async (importOriginal) => {
   const original = await importOriginal<typeof import("@google/genai")>();
   class GoogleGenAI {
-    models = { generateContent: gemini.generateContent };
+    models = {
+      generateContent: (peticion: { config?: { systemInstruction?: string } }) =>
+        peticion.config?.systemInstruction?.startsWith("Revisas cartas")
+          ? gemini.moderar(peticion)
+          : gemini.generateContent(peticion),
+    };
     constructor(opciones: unknown) {
       gemini.opciones.push(opciones);
     }
@@ -24,12 +31,16 @@ function respuestaGemini(texto: string, finishReason = "STOP") {
   return { text: texto, candidates: [{ finishReason }] };
 }
 // Firestore simulado: las pruebas nunca tocan la base de datos real.
+// Las cartas usan los espías `set` y `get`; los contadores, un almacén en memoria
+// con transacciones (`transaccion` se puede hacer fallar).
 const firestore = vi.hoisted(() => ({
   opciones: [] as unknown[],
   documentos: [] as { coleccion: string; id: string }[],
   consultas: [] as { coleccion: string; orden?: unknown[]; limite?: number; campos?: string[] }[],
   set: vi.fn(),
   get: vi.fn(),
+  contadores: new Map<string, Record<string, unknown>>(),
+  transaccion: vi.fn(),
 }));
 
 vi.mock("@google-cloud/firestore", async (importOriginal) => {
@@ -38,10 +49,14 @@ vi.mock("@google-cloud/firestore", async (importOriginal) => {
     constructor(opciones: unknown) {
       firestore.opciones.push(opciones);
     }
+    runTransaction(fn: (tx: unknown) => Promise<unknown>) {
+      return firestore.transaccion(fn);
+    }
     collection(coleccion: string) {
       const consulta: (typeof firestore.consultas)[number] = { coleccion };
       const referencia = {
         doc: (id: string) => {
+          if (coleccion === "contadores") return { id };
           firestore.documentos.push({ coleccion, id });
           return { set: firestore.set };
         },
@@ -67,8 +82,19 @@ import { POST as POST_ORTOGRAFIA } from "@/app/api/ortografia/route";
 import {
   MAX_LLAMADAS_GEMINI_POR_DIA,
   MAX_REVISIONES_ORTOGRAFIA_POR_DIA,
-  llamadasGeminiHoy,
+  idTopeDiario,
 } from "@/lib/topeGemini";
+
+/** Transacción simulada sobre el almacén de contadores. */
+async function transaccionEnMemoria(fn: (tx: unknown) => Promise<unknown>) {
+  return fn({
+    get: async (ref: { id: string }) => ({ data: () => firestore.contadores.get(ref.id) }),
+    set: (ref: { id: string }, datos: Record<string, unknown>) => firestore.contadores.set(ref.id, datos),
+  });
+}
+
+const valorContador = (id: string) => Number(firestore.contadores.get(id)?.valor ?? 0);
+const MODERACION_APTA = { text: JSON.stringify({ publicable: true, motivo: "apta" }), candidates: [{ finishReason: "STOP" }] };
 
 const MOVIL =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
@@ -109,8 +135,15 @@ beforeEach(() => {
 
   (globalThis as { __santaTopeGemini?: unknown }).__santaTopeGemini = undefined;
   (globalThis as { __santaTopeOrtografia?: unknown }).__santaTopeOrtografia = undefined;
+  (globalThis as { __santaTopeModeracion?: unknown }).__santaTopeModeracion = undefined;
+  (globalThis as { __santaRateLimit?: unknown }).__santaRateLimit = undefined;
   gemini.generateContent.mockReset();
   gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA));
+  gemini.moderar.mockReset();
+  gemini.moderar.mockResolvedValue(MODERACION_APTA);
+  firestore.contadores.clear();
+  firestore.transaccion.mockReset();
+  firestore.transaccion.mockImplementation(transaccionEnMemoria);
   firestore.documentos.length = 0;
   firestore.consultas.length = 0;
   firestore.set.mockReset();
@@ -149,8 +182,45 @@ describe("POST /api/carta", () => {
       respuesta: TEXTO_IA,
       temas: ["comida"],
       estilo: json.carta.estilo,
+      publicable: true,
+      moderacion: "apta",
     });
     expect(guardado.createdAt.isEqual(FieldValue.serverTimestamp())).toBe(true);
+    const diasHastaBorrar = (guardado.expiraEn.toMillis() - Date.now()) / 86_400_000;
+    expect(diasHastaBorrar).toBeGreaterThan(9.99);
+    expect(diasHastaBorrar).toBeLessThanOrEqual(10);
+  });
+
+  it("revisa la carta con Gemini antes de publicarla, al mismo tiempo que Santa responde", async () => {
+    await POST(solicitud("/api/carta", carta));
+    expect(gemini.moderar).toHaveBeenCalledTimes(1);
+    const [peticion] = gemini.moderar.mock.calls[0];
+    expect(peticion.contents).toContain("<nombre>Sofía Ramírez</nombre>");
+    expect(peticion.contents).toContain(`<carta>\n${carta.carta}\n</carta>`);
+    expect(peticion.config.responseMimeType).toBe("application/json");
+    expect(peticion.config.temperature).toBe(0);
+  });
+
+  it.each([
+    ["no apta", { text: JSON.stringify({ publicable: false, motivo: "tema_sensible" }), candidates: [{ finishReason: "STOP" }] }, "tema_sensible", "tema_sensible"],
+    ["respuesta inválida", { text: "no es json", candidates: [{ finishReason: "STOP" }] }, "otro", "error"],
+    ["cortada por los filtros", { text: "", candidates: [{ finishReason: "SAFETY" }] }, "otro", "error"],
+  ])("no se publica si la moderación es %s", async (_caso, respuesta, guardado, metrica) => {
+    gemini.moderar.mockResolvedValue(respuesta);
+    const res = await POST(solicitud("/api/carta", carta));
+    expect(res.status).toBe(201);
+    expect((await res.json()).respuesta).toBe(TEXTO_IA);
+    expect(firestore.set.mock.calls[0][0]).toMatchObject({ publicable: false, moderacion: guardado });
+    expect(metricas().at(-1)).toMatchObject({ publicable: false, moderacion: metrica });
+  });
+
+  it("si la moderación falla, Santa responde igual y la carta no se publica", async () => {
+    gemini.moderar.mockRejectedValue(new Error("503 UNAVAILABLE"));
+    const res = await POST(solicitud("/api/carta", carta));
+    expect(res.status).toBe(201);
+    expect((await res.json()).respuesta).toBe(TEXTO_IA);
+    expect(firestore.set.mock.calls[0][0]).toMatchObject({ publicable: false });
+    expect(metricas().at(-1)).toMatchObject({ publicable: false, moderacion: "error" });
   });
 
   it("si Firestore falla, Santa responde igual y el error queda en los logs", async () => {
@@ -243,13 +313,8 @@ describe("POST /api/carta", () => {
   });
 
   it("al llegar al tope diario deja de llamar a Gemini y usa plantillas", async () => {
-    // Simula que ya se usaron todas las llamadas de hoy menos una.
-    (globalThis as { __santaTopeGemini?: unknown }).__santaTopeGemini = undefined;
-    await POST(solicitud("/api/carta", carta));
-    const contador = (globalThis as unknown as { __santaTopeGemini: { usadas: number } })
-      .__santaTopeGemini;
-    contador.usadas = MAX_LLAMADAS_GEMINI_POR_DIA - 1;
-    gemini.generateContent.mockClear();
+    // Simula que ya se usaron todas las llamadas de hoy menos una (contador en Firestore).
+    firestore.contadores.set(idTopeDiario("cartas"), { valor: MAX_LLAMADAS_GEMINI_POR_DIA - 1 });
 
     const ultima = await (await POST(solicitud("/api/carta", carta))).json();
     expect(ultima.respuesta).toBe(TEXTO_IA);
@@ -259,8 +324,31 @@ describe("POST /api/carta", () => {
     expect(res.status).toBe(201);
     expect((await res.json()).respuesta).not.toBe(TEXTO_IA);
     expect(gemini.generateContent).toHaveBeenCalledTimes(1);
-    expect(llamadasGeminiHoy()).toBe(MAX_LLAMADAS_GEMINI_POR_DIA);
+    expect(valorContador(idTopeDiario("cartas"))).toBe(MAX_LLAMADAS_GEMINI_POR_DIA + 1);
     expect(metricas().at(-1)).toMatchObject({ origen: "plantilla", respaldo: "tope_diario" });
+  });
+
+  it("si los contadores de Firestore fallan, usa los de la instancia y Santa responde igual", async () => {
+    firestore.transaccion.mockRejectedValue(new Error("14 UNAVAILABLE"));
+    const mismaIp = "198.51.100.7";
+    for (let i = 0; i < 5; i++) {
+      const res = await POST(solicitud("/api/carta", carta, { ip: mismaIp }));
+      expect(res.status).toBe(201);
+      expect((await res.json()).respuesta).toBe(TEXTO_IA);
+    }
+    expect((await POST(solicitud("/api/carta", carta, { ip: mismaIp }))).status).toBe(429);
+    const errores = JSON.stringify((console.error as unknown as MockInstance).mock.calls);
+    expect(errores).toMatch(/se usa el de la instancia/);
+  });
+
+  it("el límite por IP se guarda en Firestore sin la IP", async () => {
+    await POST(solicitud("/api/carta", carta, { ip: "203.0.113.50" }));
+    const ids = [...firestore.contadores.keys()];
+    expect(ids.some((id) => id.startsWith("limite_"))).toBe(true);
+    expect(ids.join()).not.toContain("203.0.113.50");
+    const limite = [...firestore.contadores.entries()].find(([id]) => id.startsWith("limite_"))![1];
+    expect(limite.valor).toBe(1);
+    expect(limite.expiraEn).toBeInstanceOf(Timestamp);
   });
 
   it("la métrica de una respuesta de Gemini no lleva motivo de respaldo", async () => {
@@ -287,6 +375,8 @@ describe("POST /api/carta", () => {
       estilo: expect.any(Number),
       origen: "ia",
       longitud: "corta",
+      publicable: true,
+      moderacion: "apta",
       dispositivo: "movil",
     });
     const texto = JSON.stringify([log.mock.calls, (console.error as unknown as MockInstance).mock.calls]);
@@ -328,15 +418,18 @@ describe("POST /api/carta", () => {
 });
 
 describe("GET /api/cartas", () => {
-  const documento = (id: string, fecha: string, extra: Record<string, unknown> = {}) => ({
+  const ahora = Date.now();
+  const documento = (id: string, minutosAtras: number, extra: Record<string, unknown> = {}) => ({
     id,
     data: () => ({
       nombre: "Leo",
       ciudad: "Puebla",
       respuesta: "¡Hola, Leo!",
-      createdAt: Timestamp.fromDate(new Date(fecha)),
+      createdAt: Timestamp.fromMillis(ahora - minutosAtras * 60_000),
+      expiraEn: Timestamp.fromMillis(ahora - minutosAtras * 60_000 + 10 * 86_400_000),
       temas: ["mascotas"],
       estilo: 2,
+      publicable: true,
       ...extra,
     }),
   });
@@ -345,23 +438,27 @@ describe("GET /api/cartas", () => {
     expect(dynamic).toBe("force-dynamic");
   });
 
-  it("pide las 20 más recientes por createdAt descendente, sin el texto de la carta", async () => {
+  it("lee las más recientes por createdAt descendente, sin el texto de la carta", async () => {
     await GET_CARTAS();
     expect(firestore.consultas).toEqual([
       {
         coleccion: "cartas",
         orden: ["createdAt", "desc"],
-        limite: 20,
-        campos: ["nombre", "ciudad", "respuesta", "createdAt", "temas", "estilo"],
+        limite: 100,
+        campos: ["nombre", "ciudad", "respuesta", "createdAt", "temas", "estilo", "publicable", "expiraEn"],
       },
     ]);
   });
 
-  it("devuelve solo los campos públicos, en el orden de Firestore", async () => {
+  it("devuelve solo campos públicos, con el nombre de pila y sin apellidos en la respuesta", async () => {
     firestore.get.mockResolvedValue({
       docs: [
-        documento("b", "2026-12-18T10:00:00Z", { carta: "secreto" }),
-        documento("a", "2026-12-17T09:30:00Z"),
+        documento("b", 5, {
+          nombre: "Ana Sofía Pérez",
+          respuesta: "¡Querida Ana Sofía Pérez! Qué alegría.",
+          carta: "secreto",
+        }),
+        documento("a", 60),
       ],
     });
     const res = await GET_CARTAS();
@@ -370,21 +467,45 @@ describe("GET /api/cartas", () => {
     expect(cartas).toEqual([
       {
         id: "b",
-        nombre: "Leo",
+        nombre: "Ana",
         ciudad: "Puebla",
-        respuesta: "¡Hola, Leo!",
-        createdAt: "2026-12-18T10:00:00.000Z",
+        respuesta: "¡Querida Ana! Qué alegría.",
+        createdAt: new Date(ahora - 5 * 60_000).toISOString(),
         temas: ["mascotas"],
         estilo: 2,
       },
-      expect.objectContaining({ id: "a", createdAt: "2026-12-17T09:30:00.000Z" }),
+      expect.objectContaining({ id: "a", nombre: "Leo" }),
     ]);
-    expect(JSON.stringify(cartas)).not.toContain("secreto");
+    expect(JSON.stringify(cartas)).not.toMatch(/secreto|Pérez|Sofía/);
+  });
+
+  it("no muestra las no publicables, las sin moderar ni las vencidas", async () => {
+    firestore.get.mockResolvedValue({
+      docs: [
+        documento("no-apta", 1, { publicable: false }),
+        documento("antigua-sin-moderar", 2, { publicable: undefined }),
+        documento("vencida", 3, { expiraEn: Timestamp.fromMillis(ahora - 1000) }),
+        documento("sin-expiracion-vieja", 4, {
+          expiraEn: undefined,
+          createdAt: Timestamp.fromMillis(ahora - 11 * 86_400_000),
+        }),
+        documento("ok", 5),
+      ],
+    });
+    const { cartas } = await (await GET_CARTAS()).json();
+    expect(cartas.map((c: { id: string }) => c.id)).toEqual(["ok"]);
+  });
+
+  it("muestra como máximo 20", async () => {
+    firestore.get.mockResolvedValue({ docs: Array.from({ length: 30 }, (_, i) => documento(`c${i}`, i)) });
+    const { cartas } = await (await GET_CARTAS()).json();
+    expect(cartas).toHaveLength(20);
+    expect(cartas[0].id).toBe("c0");
   });
 
   it("tolera documentos con datos raros", async () => {
     firestore.get.mockResolvedValue({
-      docs: [documento("x", "2026-12-18T10:00:00Z", { temas: "no", estilo: 99, nombre: 5 })],
+      docs: [documento("x", 1, { temas: "no", estilo: 99, nombre: 5 })],
     });
     const { cartas } = await (await GET_CARTAS()).json();
     expect(cartas[0]).toMatchObject({ nombre: "", temas: [], estilo: 0 });
@@ -456,14 +577,11 @@ describe("POST /api/ortografia", () => {
 
   it("tiene su propio tope diario, aparte del de las cartas", async () => {
     gemini.generateContent.mockResolvedValue(revision({ espanol: true, corregida, cambios: [] }));
-    (globalThis as { __santaTopeOrtografia?: unknown }).__santaTopeOrtografia = {
-      dia: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date()),
-      usadas: MAX_REVISIONES_ORTOGRAFIA_POR_DIA,
-    };
+    firestore.contadores.set(idTopeDiario("ortografia"), { valor: MAX_REVISIONES_ORTOGRAFIA_POR_DIA });
     const res = await POST_ORTOGRAFIA(solicitud("/api/ortografia", { carta }));
     expect(res.status).toBe(503);
     expect(gemini.generateContent).not.toHaveBeenCalled();
-    expect(llamadasGeminiHoy()).toBe(0);
+    expect(valorContador(idTopeDiario("cartas"))).toBe(0);
     expect(metricas()[0]).toMatchObject({ resultado: "tope_diario" });
   });
 

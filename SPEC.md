@@ -23,10 +23,12 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 ### Escenario y encabezado
 - Cielo nocturno con nieve, estrellas y una **aurora boreal** verde y morada (`Escenario.tsx`).
 - **Paisaje** al pie de la página: montañas, el taller de Santa con el poste del Polo Norte y un pueblito con ventanas encendidas, en tres capas con efecto de profundidad al desplazarse.
-- **Cuenta regresiva** a Nochebuena en el encabezado, calculada con la fecha local del navegador (`CuentaRegresiva.tsx`).
+- **Cuenta regresiva** a Nochebuena en el encabezado, calculada con la fecha local del navegador (`CuentaRegresiva.tsx`); del 26 de diciembre en adelante cuenta los días para la próxima Nochebuena.
+- **Temporada** (`src/lib/temporada.ts`): `preparativos` (1 nov – 23 dic), `nochebuena` (24 dic), `navidad` (25 dic) y `despues` (26 dic – 31 oct). Cambia la etiqueta del encabezado (por ejemplo, "Entrega garantizada en Nochebuena" → "Santa ya entregó los regalos · escríbele para la próxima Navidad"), el contexto `<temporada>` que recibe Gemini, las despedidas que se le sugieren y las plantillas de respaldo (después del 25 se usan 5 plantillas donde el viaje ya ocurrió). En el navegador se usa la fecha local; en el servidor, la del centro de México.
 - **Nieve acumulada** sobre el borde de los dos paneles.
 - Botón flotante para activar **sonido de cascabeles** (apagado por defecto; se guarda en `localStorage`; sintetizado con Web Audio en `src/lib/sonido.ts`). La campana se mece al activarlo.
-- Botón flotante **🎶 Villancicos** abajo a la izquierda (`BotonMusica.tsx`), apagado por defecto: toca en bucle villancicos tradicionales de dominio público (Cascabeles, Noche de paz, Les deseamos feliz Navidad y Adornen los salones), sintetizados con Web Audio en `src/lib/musica.ts` (melodía con timbre de cajita musical y bajo suave; sin archivos de audio). Al sonar muestra el título y un botón ⏭ para pasar al siguiente. Se pausa mientras la pestaña está oculta. Las partituras están en `src/lib/villancicos.ts` como texto (`"E5:1 G5:1 | …"`); las pruebas comprueban que cada compás esté completo.
+- **Controles flotantes** abajo a la derecha (`ControlesFlotantes.tsx`): villancicos, luces y cascabeles. En pantallas grandes van en fila; en celular se pliegan en un botón 🎄 que los abre y cierra, para no tapar la carta.
+- Botón **🎶 Villancicos** (`BotonMusica.tsx`), apagado por defecto: toca en bucle villancicos tradicionales de dominio público (Cascabeles, Noche de paz, Les deseamos feliz Navidad y Adornen los salones), sintetizados con Web Audio en `src/lib/musica.ts` (melodía con timbre de cajita musical y bajo suave; sin archivos de audio). Al sonar muestra el título y un botón ⏭ para pasar al siguiente. Se pausa mientras la pestaña está oculta. Las partituras están en `src/lib/villancicos.ts` como texto (`"E5:1 G5:1 | …"`); las pruebas comprueban que cada compás esté completo.
 - **Luces navideñas** (`Luces.tsx`): una tira de focos de colores cuelga a lo ancho de la parte superior (32 focos; 16 en celular). Los dos paneles tienen un **marco de luces** (`MarcoDeLuces`): mide el panel con `ResizeObserver` y reparte un foco cada ~44 px, numerados en el sentido del reloj para que la persecución le dé la vuelta. Por eso el espacio entre paneles es de 48 px, y el margen lateral en celular de 24 px. El botón flotante 💡, junto a la campana, cambia entre 6 modos: Centelleo, Persecución, Alternadas, Ola, Arcoíris y Fijas. El modo se aplica con `data-luces` en el contenedor de la página, y cada foco lleva la clase `.luz`. La elección se guarda en `localStorage` (`buzon:luces`). Con "reducir movimiento" las luces empiezan fijas, pero la persona puede animarlas con el botón.
 - **Microanimaciones** (todas en `globals.css`, sin librerías):
   - estrellas fugaces ocasionales (`Snowfall.tsx`) y un destello dorado que recorre el título;
@@ -80,11 +82,13 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - Con la preferencia del sistema **"reducir movimiento"**, todas las animaciones se omiten: la postal aparece completa al instante.
 
 ### Cartas recientes (`src/app/page.tsx`, `src/app/api/cartas/route.ts`, `src/lib/almacenCartas.ts`)
-- Pestaña **"Cartas recientes"** alimentada por `GET /api/cartas` (`dynamic = "force-dynamic"`): las 20 cartas más recientes de Firestore, por `createdAt` descendente.
-- Devuelve solo `id, nombre, ciudad, respuesta, createdAt`, más `temas` y `estilo` para dibujar la postal igual que la original. **Nunca devuelve el texto de la carta**: la consulta ni siquiera lo lee (`select`).
+- Pestaña **"Cartas recientes"** alimentada por `GET /api/cartas` (`dynamic = "force-dynamic"`): las 20 cartas **publicables** más recientes de Firestore, por `createdAt` descendente (lee las últimas 100 y filtra, así no hace falta un índice compuesto).
+- **Moderación antes de publicar** (`src/lib/moderacion.ts`): al recibir la carta, Gemini decide si se puede mostrar, al mismo tiempo que escribe la respuesta (no agrega espera). No se publica si tiene groserías, datos personales (teléfono, dirección, escuela, nombres completos de otras personas), temas delicados (enfermedad, duelo, maltrato, separación de los papás, dinero…), spam o no tiene sentido. El nombre completo de quien escribe no impide publicar, porque solo se muestra el nombre de pila. Si Gemini falla, tarda más de 25 s o se alcanza su tope diario (300), **no se publica**; la persona igual recibe su postal. Se guardan `publicable` y `moderacion` (motivo), y la métrica `carta_enviada` los incluye.
+- Devuelve solo `id, nombre, ciudad, respuesta, createdAt`, más `temas` y `estilo` para dibujar la postal igual que la original. **Nunca devuelve el texto de la carta**: la consulta ni siquiera lo lee (`select`). El `nombre` es solo el **nombre de pila** y se quitan de la respuesta los apellidos y segundos nombres (`quitarApellidos`, que distingue mayúsculas para no borrar palabras comunes). Además, Santa ya se dirige a la persona solo por su nombre de pila.
+- **Retención de 10 días** (`DIAS_RETENCION` en `src/lib/cartas.ts`): cada carta lleva `expiraEn` y una política TTL de Firestore la borra sola (puede tardar hasta un día más); mientras tanto, la lectura ya ignora las vencidas. El formulario y la pestaña lo avisan.
 - Las muestra como **sobres** (`SobreReciente.tsx`) con borde de correo aéreo, sello y matasellos, remitente, ciudad, hora, el inicio de la respuesta de Santa en letra manuscrita y un botón **"Ver postal"** para abrir la respuesta en la pestaña principal.
 - La carta recién enviada se agrega a la lista al instante, aunque no se haya podido guardar.
-- **Firestore:** proyecto `carta-santa-026`, base de datos `cartas` (modo nativo, `us-central1`), colección `cartas`. Cada documento: `nombre, ciudad, carta, respuesta, temas, estilo, createdAt` (timestamp del servidor). Usa ADC: en Cloud Run la cuenta de servicio (`roles/datastore.user`), en local `gcloud auth application-default login`. Sin llaves ni archivos de credenciales. Ordenar por un solo campo no requiere índice compuesto.
+- **Firestore:** proyecto `carta-santa-026`, base de datos `cartas` (modo nativo, `us-central1`), colección `cartas`. Cada documento: `nombre, ciudad, carta, respuesta, temas, estilo, publicable, moderacion, createdAt` (timestamp del servidor) y `expiraEn`. Hay políticas TTL sobre `expiraEn` en las colecciones `cartas` y `contadores`. Usa ADC: en Cloud Run la cuenta de servicio (`roles/datastore.user`), en local `gcloud auth application-default login`. Sin llaves ni archivos de credenciales. Ordenar por un solo campo no requiere índice compuesto.
 - Las pestañas siguen el patrón accesible WAI-ARIA: `aria-controls`/`aria-labelledby` y navegación con flechas, Inicio y Fin.
 
 ---
@@ -157,7 +161,11 @@ buzon/
         ├── rateLimit.ts       # Límite de envíos por IP en memoria
         ├── santa.ts           # Plantillas de respaldo y detección de temas
         ├── santaIA.ts         # Instrucciones de Santa para Gemini y limpieza del texto
-        ├── topeGemini.ts      # Tope diario de llamadas a Gemini (costo)
+        ├── topeGemini.ts      # Topes diarios de Gemini (respuestas, ortografía, moderación)
+        ├── contadores.ts      # Contadores compartidos en Firestore (límites y topes)
+        ├── firestore.ts       # Cliente de Firestore compartido
+        ├── moderacion.ts      # Moderación antes de publicar y nombre de pila
+        ├── temporada.ts       # Temporada navideña según la fecha
         └── sugerencias.ts     # Sugerencias rápidas y los temas que debe activar cada una
 ```
 
@@ -211,16 +219,16 @@ gcloud run deploy buzon-de-santa \
   --region us-central1 \
   --allow-unauthenticated \
   --port 8080 \
-  --max-instances 1
+  --max-instances 3
 ```
 
-`--max-instances 1` sigue siendo necesario mientras el límite de envíos por IP y el tope diario de Gemini vivan en memoria: con varias instancias, cada una tendría sus propios contadores. Las cartas ya están en Firestore.
+Ya no hace falta `--max-instances 1`: las cartas, el límite por IP y los topes diarios están en Firestore y valen para todas las instancias. Conviene dejar un máximo bajo (por ejemplo 3) para acotar el costo. Solo el límite de `/api/evento` sigue en la memoria de cada instancia (los eventos son anónimos y no cuestan).
 
 El servicio se llamaba antes `la-correspondencia-de-santa`. Desplegar con el nombre nuevo crea un servicio aparte con otra URL; el anterior sigue activo hasta borrarlo con `gcloud run services delete la-correspondencia-de-santa --region us-central1`.
 
 ### Control de costos y alertas
 
-- **Tope diario:** `MAX_LLAMADAS_GEMINI_POR_DIA = 100` en `src/lib/topeGemini.ts` (≈ USD 0.50 al día; cada carta cuesta ≈ medio centavo). Al llegar, Santa responde con plantillas hasta la medianoche del centro de México. Vive en memoria: con `--max-instances 1` es global, pero se reinicia con cada despliegue o reinicio.
+- **Topes diarios** en `src/lib/topeGemini.ts`, cada uno con su propio contador: respuestas de Santa `MAX_LLAMADAS_GEMINI_POR_DIA = 100` (≈ USD 0.50 al día), revisiones de ortografía 200 y moderaciones 300. Al llegar al tope de respuestas, Santa usa plantillas hasta la medianoche del centro de México. Los contadores viven en Firestore (`contadores/tope_<uso>_<día>`, se borran solos a los 2 días), así que son globales y sobreviven a los despliegues. Si Firestore falla, se cuenta en la memoria de la instancia.
 - **Presupuesto:** «Buzón de Santa — tope mensual», USD 10 al mes sobre el proyecto `carta-santa-026`, con avisos al 50 %, 90 % y 100 % del gasto y al 100 % del pronóstico. Cuenta el gasto **sin descontar créditos** (la cuenta de facturación es un crédito promocional; si se descontaran, el gasto sería 0 hasta agotarlo). Los avisos llegan por correo a los administradores de la cuenta de facturación. Un presupuesto avisa, no corta el servicio.
 - **Métrica `buzon_respuestas_respaldo`** (basada en registros, `infra/metrica-respaldo.yaml`): cuenta las cartas respondidas con plantilla, con la etiqueta `motivo` (`tope_diario`, `tiempo`, `error`, `corte`, `bloqueo`, `vacio`).
 - **Alertas** en Cloud Monitoring (`infra/alerta-*.json`, creadas con la API REST porque `gcloud beta` no está instalado):
@@ -246,10 +254,10 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 ## 7. Decisiones tomadas
 
 - **Respuestas con Gemini en Vertex AI y plantillas de respaldo:** `@google/genai` con `vertexai: true` usa la cuenta de servicio de Cloud Run (`625737646370-compute@developer.gserviceaccount.com`, que ya tiene `roles/aiplatform.user`) y en local las credenciales de `gcloud auth application-default login`; no hay llaves de API. `maxOutputTokens` es 4096 porque el razonamiento interno del modelo consume hasta ~1300 tokens además del texto (con 1024 muchas respuestas se cortaban), y `thinkingLevel: LOW` (este modelo no acepta `MINIMAL`). Los temas, el Santa ilustrado, el sello y el estilo siguen saliendo de la detección de temas de `santa.ts`. El límite de 5 cartas por IP cada 10 minutos también acota el costo. La métrica `carta_enviada` incluye `origen` (`ia` o `plantilla`) para vigilar cuántas veces se usa el respaldo.
-- **Cartas en Firestore:** se guardan de forma permanente en la colección `cartas` (ver "Cartas recientes"). El guardado se espera con `await` (en Cloud Run el CPU se frena al responder, y un guardado en segundo plano podría perderse), con un límite de 5 s para no retrasar la postal.
+- **Cartas en Firestore:** se guardan 10 días en la colección `cartas` (ver "Cartas recientes"). El guardado se espera con `await` (en Cloud Run el CPU se frena al responder, y un guardado en segundo plano podría perderse), con un límite de 5 s para no retrasar la postal.
 - **Dependencias:** `package.json` fuerza `postcss@^8.5.35` dentro de `next` (`overrides`) para corregir vulnerabilidades del `postcss` que trae Next 15 sin migrar a Next 16. Al actualizar a Next 16 se puede quitar el override.
 - **Validación en cliente y servidor:** Tanto el formulario como `POST /api/carta` validan que `nombre`, `ciudad` y `carta` no estén vacíos, y limitan la carta a `500` caracteres (`nombre` y `ciudad` hasta `100`).
-- **Protección contra abuso en `POST /api/carta`:** Máximo 5 cartas por IP cada 10 minutos (responde `429` con `Retry-After`) y cuerpo limitado a 8 KB (responde `413`), en `src/lib/rateLimit.ts` y `route.ts`. El límite vive en memoria por instancia; con varias instancias de Cloud Run el límite efectivo se multiplica.
+- **Protección contra abuso en `POST /api/carta`:** Máximo 5 cartas por IP cada 10 minutos (responde `429` con `Retry-After`) y cuerpo limitado a 8 KB (responde `413`), en `src/lib/rateLimit.ts` y `route.ts`. El límite (y el de 10 revisiones de ortografía) se cuenta en Firestore (`contadores/limite_<hash>_<ventana>`): se guarda un hash de la IP, nunca la IP, y el contador se borra solo una hora después de su ventana. Si Firestore falla, se cuenta en la memoria de la instancia.
 - **Métricas anónimas en Cloud Logging, sin servicio de analítica:** `src/lib/metricas.ts` escribe JSON en la salida estándar y Cloud Run lo guarda sin configurar nada más, sin cookies ni scripts de terceros. Nunca se registran nombre, ciudad, texto de la carta, IP ni el User-Agent completo: solo temas, Santa, estilo, tipo de dispositivo (móvil, tableta, escritorio, bot) y longitud por rangos. El navegador reporta descargas, compartidos y sugerencias usadas con `navigator.sendBeacon` a `POST /api/evento`, que solo acepta una lista cerrada de eventos (cuerpo máximo 512 bytes, 60 eventos por IP cada 10 minutos).
 - **Build `standalone`:** Activar `output: "standalone"` reduce el tamaño de la imagen Docker final al copiar únicamente `.next/standalone` y `.next/static` en lugar de todo `node_modules`.
 
@@ -257,6 +265,5 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 
 ## 8. Pendientes
 
-- **Contadores en Firestore:** mover también el límite por IP y el tope diario de Gemini a Firestore para poder quitar `--max-instances 1`.
-- **Privacidad de "Cartas recientes":** la lista es pública; la respuesta de Santa puede repetir detalles de la carta junto al nombre y la ciudad.
-- **Mejoras opcionales:** Añadir moderación de contenido antes de publicar en "Cartas recientes", paginación, pruebas de extremo a extremo en navegador y despliegue automático desde git.
+- **Latencia de Gemini:** hay días en que tarda de 15 a 30 s; entonces Santa usa la plantilla y la carta no se publica. Medir la duración en las métricas y probar la región `us-central1`.
+- **Mejoras opcionales:** paginación, pruebas de extremo a extremo en navegador y despliegue automático desde git.

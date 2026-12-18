@@ -1,4 +1,5 @@
 import { NUM_ESTILOS_POSTAL, type CartaInput, type TemaId } from "@/lib/cartas";
+import { temporadaEnMexico, type Temporada } from "@/lib/temporada";
 
 type PlantillaSanta = (datos: CartaInput) => string;
 
@@ -17,6 +18,28 @@ const PLANTILLAS_SANTA: PlantillaSanta[] = [
 
   ({ nombre, ciudad }) =>
     `¡Jo, jo, jo! ¡Saludos nevados hasta ${ciudad}, ${nombre}! Gracias por enviarme tu carta al Polo Norte; cada mensaje como el tuyo hace que la magia de la Navidad brille todavía más fuerte. Los elfos se pusieron muy contentos al ver que nos escribiste desde ${ciudad}, y juntos ya estamos cargando el trineo para la gran travesía. Rodolfo y yo prometemos pasar volando sobre tu hogar con mucha luz y buenos deseos.`,
+];
+
+/**
+ * Plantillas para después de Nochebuena (25 de diciembre en adelante): Santa ya
+ * repartió los regalos. Mismo número que PLANTILLAS_SANTA, porque el índice
+ * también define el estilo de la postal.
+ */
+const PLANTILLAS_DESPUES: PlantillaSanta[] = [
+  ({ nombre, ciudad }) =>
+    `¡Jo, jo, jo! Querido/a ${nombre}, qué alegría recibir tu carta desde ${ciudad}. El trineo ya descansa en el taller después del gran viaje de Nochebuena, y Rodolfo duerme feliz junto a la chimenea. Leí cada palabra con una gran sonrisa y quiero saber cómo pasaste estas fiestas. ¡Sigue contagiando alegría a quienes te rodean!`,
+
+  ({ nombre, ciudad }) =>
+    `¡Felices fiestas desde el Polo Norte, ${nombre}! Tu carta llegó hasta aquí desde ${ciudad}, y te agradezco de corazón que me escribieras. Ya repartimos todos los regalos y ahora los elfos toman chocolate caliente mientras recuerdan el viaje. Rodolfo te manda saludos: dice que ${ciudad} se veía preciosa desde el cielo. Nunca dejes de creer en la magia de estas fechas.`,
+
+  ({ nombre, ciudad }) =>
+    `¡Jo, jo, jo! Qué gusto tan grande recibir tu carta desde ${ciudad}, ${nombre}. Aunque la Nochebuena ya pasó, en el Polo Norte las cartas siguen llegando y cada una nos llena el corazón. Ya guardé la tuya en mi libro dorado, y los elfos dicen que fue de las más bonitas de la semana. ¡Que el año que empieza te traiga muchas sonrisas!`,
+
+  ({ nombre, ciudad }) =>
+    `Estimado/a ${nombre}, te envío un abrazo enorme y abrigado hasta ${ciudad}. Muchas gracias por tu carta; llegó cuando el taller por fin está en calma después de la gran noche. Los elfos ordenan sus herramientas, la señora Claus hornea galletas y Rodolfo ya sueña con el próximo viaje. Guarda un poco de espíritu navideño para todo el año.`,
+
+  ({ nombre, ciudad }) =>
+    `¡Jo, jo, jo! ¡Saludos nevados hasta ${ciudad}, ${nombre}! Gracias por escribirme al Polo Norte; cada carta como la tuya hace que la magia de la Navidad dure mucho más. Ya volvimos del gran viaje y los elfos se pusieron muy contentos al leer tu mensaje. Rodolfo y yo te deseamos un año nuevo lleno de luz y buenos deseos.`,
 ];
 
 interface TemaCarta {
@@ -150,13 +173,18 @@ export interface RespuestaSanta {
  * Elige una plantilla al azar y añade un párrafo según los temas que menciona la carta.
  * Diseñada con firma simple para poder sustituirse en el futuro por una llamada a un modelo de IA.
  */
-export function generarRespuesta({ nombre, ciudad, carta }: CartaInput): RespuestaSanta {
-  const estilo = Math.floor(Math.random() * PLANTILLAS_SANTA.length);
+export function generarRespuesta(
+  { nombre, ciudad, carta }: CartaInput,
+  temporada: Temporada = temporadaEnMexico()
+): RespuestaSanta {
+  const plantillas =
+    temporada === "navidad" || temporada === "despues" ? PLANTILLAS_DESPUES : PLANTILLAS_SANTA;
+  const estilo = Math.floor(Math.random() * plantillas.length);
   const temas = detectarTemas(carta);
   const personalizado =
     temas.length > 0 ? temas.map((t) => t.frase).join(" ") : FRASE_GENERICA;
   return {
-    texto: `${PLANTILLAS_SANTA[estilo]({ nombre, ciudad, carta })}\n\n${personalizado}`,
+    texto: `${plantillas[estilo]({ nombre, ciudad, carta })}\n\n${personalizado}`,
     temas: temas.map((t) => t.id),
     estilo: estilo % NUM_ESTILOS_POSTAL,
   };

@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { temporadaLocal } from "@/lib/temporada";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 interface Estado {
   dias: number;
+  /** Después del 25 de diciembre se cuenta hacia la próxima Nochebuena. */
+  proxima: boolean;
   /** Solo para el 24 y el 25 de diciembre. */
   mensaje?: string;
 }
@@ -16,15 +19,15 @@ function calcular(ahora: Date): Estado {
   const mes = ahora.getMonth();
   const dia = ahora.getDate();
 
-  if (mes === 11 && dia === 24) return { dias: 0, mensaje: "¡Hoy es Nochebuena!" };
-  if (mes === 11 && dia === 25) return { dias: 0, mensaje: "¡Feliz Navidad!" };
+  if (mes === 11 && dia === 24) return { dias: 0, proxima: false, mensaje: "¡Hoy es Nochebuena!" };
+  if (mes === 11 && dia === 25) return { dias: 0, proxima: false, mensaje: "¡Feliz Navidad!" };
 
   const hoy = Date.UTC(anio, mes, dia);
   let nochebuena = Date.UTC(anio, 11, 24);
   if (hoy > nochebuena) nochebuena = Date.UTC(anio + 1, 11, 24);
   const dias = Math.round((nochebuena - hoy) / DIA_MS);
 
-  return { dias };
+  return { dias, proxima: temporadaLocal(ahora) === "despues" };
 }
 
 /**
@@ -59,9 +62,7 @@ export function CuentaRegresiva() {
           )}
           <span>
             {estado.dias > 0
-              ? estado.dias === 1
-                ? "día para Nochebuena"
-                : "días para Nochebuena"
+              ? `${estado.dias === 1 ? "día" : "días"} para ${estado.proxima ? "la próxima " : ""}Nochebuena`
               : estado.mensaje}
           </span>
         </span>
