@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   DESCRIPCION_SANTA,
@@ -133,5 +134,13 @@ describe("limpiarRespuestaIA", () => {
     const r = limpiarRespuestaIA(largo)!;
     expect(r.length).toBeLessThanOrEqual(MAX_RESPUESTA_IA);
     expect(r).toMatch(/[.!?]$/);
+  });
+});
+
+describe("README", () => {
+  it("muestra el system prompt de Santa idéntico al del código", () => {
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const bloque = readme.match(/## System prompt de Santa[\s\S]*?```text\n([\s\S]*?)\n```/);
+    expect(bloque?.[1]).toBe(INSTRUCCIONES_SANTA);
   });
 });
