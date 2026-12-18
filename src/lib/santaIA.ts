@@ -3,6 +3,8 @@
  * Funciones puras (sin llamadas de red): las prueba tests/santaIA.test.ts.
  */
 
+import "server-only";
+
 import { ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import type { CartaInput } from "@/lib/cartas";
 import type { SantaTematico, VarianteSanta } from "@/lib/postal";

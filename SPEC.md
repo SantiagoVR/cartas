@@ -120,7 +120,10 @@ buzon/
 ├── .gitignore                 # Reglas estándar de Next.js + .env*
 ├── Dockerfile                 # Build multi-etapa para producción en puerto 8080
 ├── eslint.config.mjs          # ESLint 9 (flat config) con reglas de Next.js
+├── README.md                  # Presentación del proyecto en GitHub
+├── LICENSE                    # Licencia MIT
 ├── SPEC.md                    # Especificación técnica del proyecto
+├── .github/workflows/ci.yml   # CI: lint, pruebas, build y tipos en cada push y pull request
 ├── next.config.ts             # Configura output: "standalone"
 ├── package.json               # Dependencias y scripts (dev, build, start, lint, test, metricas, eval:santa)
 ├── postcss.config.mjs         # Plugin @tailwindcss/postcss
@@ -288,6 +291,8 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 - **Validación en cliente y servidor:** Tanto el formulario como `POST /api/carta` validan que `nombre`, `ciudad` y `carta` no estén vacíos, y limitan la carta a `500` caracteres (`nombre` y `ciudad` hasta `100`).
 - **Protección contra abuso en `POST /api/carta`:** Máximo 5 cartas por IP cada 10 minutos (responde `429` con `Retry-After`) y cuerpo limitado a 8 KB (responde `413`), en `src/lib/rateLimit.ts` y `route.ts`. El límite (y el de 10 revisiones de ortografía) se cuenta en Firestore (`contadores/limite_<hash>_<ventana>`): se guarda un hash de la IP, nunca la IP, y el contador se borra solo una hora después de su ventana. Si Firestore falla, se cuenta en la memoria de la instancia.
 - **Métricas anónimas en Cloud Logging, sin servicio de analítica:** `src/lib/metricas.ts` escribe JSON en la salida estándar y Cloud Run lo guarda sin configurar nada más, sin cookies ni scripts de terceros. Nunca se registran nombre, ciudad, texto de la carta, IP ni el User-Agent completo: solo temas, Santa, estilo, tipo de dispositivo (móvil, tableta, escritorio, bot) y longitud por rangos. El navegador reporta descargas, compartidos y sugerencias usadas con `navigator.sendBeacon` a `POST /api/evento`, que solo acepta una lista cerrada de eventos (cuerpo máximo 512 bytes, 60 eventos por IP cada 10 minutos).
+- **Carga diferida:** el reproductor de villancicos y sus partituras, la escena de envío, la exportación de la postal a imagen y el taller del pie de página se descargan aparte (`import()` y `next/dynamic`), y `precargarAlEstarLibre` (`src/lib/precarga.ts`) los precarga cuando el navegador queda libre. Los villancicos tienen que estar listos al hacer clic, porque el navegador solo deja iniciar el audio justo después del clic; por eso también se precargan al pasar el cursor o enfocar el botón 🎶.
+- **`server-only`:** los módulos de `src/lib` que solo corren en el servidor (Gemini, Firestore, contadores, límites, topes, métricas, e instrucciones de Santa, moderación y ortografía) importan `server-only`, y el build falla si alguno se importa desde el navegador. En Vitest se sustituye por su versión vacía (alias en `vitest.config.mts`).
 - **Build `standalone`:** Activar `output: "standalone"` reduce el tamaño de la imagen Docker final al copiar únicamente `.next/standalone` y `.next/static` en lugar de todo `node_modules`.
 
 ---

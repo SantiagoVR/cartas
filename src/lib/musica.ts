@@ -2,6 +2,8 @@
  * Reproductor de villancicos con Web Audio: melodía con timbre de cajita musical
  * y un bajo suave. Toca la lista de src/lib/villancicos.ts en bucle.
  * Solo se inicia tras un clic de la persona (los navegadores lo exigen).
+ * BotonMusica lo carga aparte (import dinámico), con las partituras, para que
+ * no pese en la primera carga de la página.
  */
 import { VILLANCICOS, frecuencia, type Nota } from "@/lib/villancicos";
 
@@ -9,6 +11,8 @@ export interface EstadoMusica {
   sonando: boolean;
   /** Índice en VILLANCICOS del villancico actual. */
   indice: number;
+  /** Título del villancico actual. */
+  titulo: string;
 }
 
 /** Volumen general: suave, para acompañar sin tapar los cascabeles. */
@@ -33,11 +37,12 @@ let temporizador: ReturnType<typeof setInterval> | null = null;
 let eventos: Evento[] = [];
 let siguienteEvento = 0;
 let finCancion = 0;
-let estado: EstadoMusica = { sonando: false, indice: 0 };
+let estado: EstadoMusica = { sonando: false, indice: 0, titulo: VILLANCICOS[0].titulo };
 const oyentes = new Set<(e: EstadoMusica) => void>();
 
 function cambiarEstado(nuevo: Partial<EstadoMusica>) {
   estado = { ...estado, ...nuevo };
+  estado.titulo = VILLANCICOS[estado.indice].titulo;
   oyentes.forEach((fn) => fn(estado));
 }
 

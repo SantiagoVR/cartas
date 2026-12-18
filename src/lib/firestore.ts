@@ -3,6 +3,8 @@
  * proyecto carta-santa-026; se autentica con ADC (cuenta de servicio de Cloud
  * Run, o gcloud en local), sin llaves ni archivos de credenciales.
  */
+
+import "server-only";
 import { Firestore } from "@google-cloud/firestore";
 
 export const PROYECTO_FIRESTORE = "carta-santa-026";

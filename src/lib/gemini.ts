@@ -8,6 +8,8 @@
  * usa la que llegue primero (la otra se cancela).
  */
 
+import "server-only";
+
 import {
   FinishReason,
   GoogleGenAI,

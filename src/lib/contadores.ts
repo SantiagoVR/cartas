@@ -7,6 +7,8 @@
  * Si Firestore falla, se usa el contador en memoria de la instancia (el
  * comportamiento anterior), para que el sitio siga funcionando.
  */
+
+import "server-only";
 import { createHash } from "node:crypto";
 import { Timestamp } from "@google-cloud/firestore";
 import { conTiempoMaximo, obtenerFirestore } from "@/lib/firestore";

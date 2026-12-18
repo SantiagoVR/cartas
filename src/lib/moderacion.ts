@@ -4,6 +4,8 @@
  * publica (la persona igual recibe su postal). Funciones puras; la llamada a
  * Gemini está en src/app/api/carta/route.ts.
  */
+
+import "server-only";
 import { Type, type Schema } from "@google/genai";
 import type { CartaInput } from "@/lib/cartas";
 

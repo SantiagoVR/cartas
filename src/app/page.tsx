@@ -8,9 +8,9 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { CuentaRegresiva } from "@/components/CuentaRegresiva";
 import { ControlesFlotantes } from "@/components/ControlesFlotantes";
-import { EscenaEnvio } from "@/components/EscenaEnvio";
 import { Aurora, Paisaje } from "@/components/Escenario";
 import { SnowCap } from "@/components/FestiveIcons";
 import { MarcoDeLuces, TiraDeLuces, useModoLuces } from "@/components/Luces";
@@ -19,7 +19,6 @@ import { RevisionOrtografia } from "@/components/RevisionOrtografia";
 import { ETIQUETA_TEMPORADA, temporadaLocal, type Temporada } from "@/lib/temporada";
 import { Snowfall } from "@/components/Snowfall";
 import { SobreReciente } from "@/components/SobreReciente";
-import { PieDePagina } from "@/components/TallerSanta";
 import { prefiereMenosMovimiento } from "@/hooks/useReducedMotion";
 import {
   MAX_CARTA_LENGTH,
@@ -30,13 +29,24 @@ import {
   type CartaFieldErrors,
   type CartaPublica,
 } from "@/lib/cartas";
+import { cargarMusica } from "@/components/BotonMusica";
 import { enviarEvento, etiquetaSinEmoji } from "@/lib/eventos";
+import { precargarAlEstarLibre } from "@/lib/precarga";
 import { SUGERENCIAS_RAPIDAS } from "@/lib/sugerencias";
 import {
   guardarPreferenciaSonido,
   leerPreferenciaSonido,
   tocarCascabeles,
 } from "@/lib/sonido";
+// Partes que no hacen falta para mostrar la página: se descargan aparte y se
+// precargan en cuanto el navegador queda libre (ver el efecto de precarga).
+const cargarEscenaEnvio = () => import("@/components/EscenaEnvio");
+const cargarTaller = () => import("@/components/TallerSanta");
+const EscenaEnvio = dynamic(() => cargarEscenaEnvio().then((m) => m.EscenaEnvio), {
+  ssr: false,
+  loading: () => <div className="min-h-[380px] rounded-xl border border-dashed border-amber-300/30" />,
+});
+const PieDePagina = dynamic(() => cargarTaller().then((m) => m.PieDePagina), { ssr: false });
 
 /** Tiempo máximo para leer las cartas recientes. */
 const REQUEST_TIMEOUT_MS = 30000;
@@ -198,6 +208,17 @@ export default function HomePage() {
     setSonidoActivo(leerPreferenciaSonido());
     setTemporada(temporadaLocal());
   }, []);
+
+  useEffect(
+    () =>
+      precargarAlEstarLibre([
+        cargarMusica,
+        cargarEscenaEnvio,
+        cargarTaller,
+        () => import("@/lib/postalImagen"),
+      ]),
+    []
+  );
 
   function alternarSonido() {
     const activo = !sonidoActivo;

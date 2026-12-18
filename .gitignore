@@ -40,3 +40,6 @@ next-env.d.ts
 
 # Claude Code (configuración local)
 .claude/settings.local.json
+
+# Configuración local de servidores MCP (cada quien la suya)
+.mcp.json

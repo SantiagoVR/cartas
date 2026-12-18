@@ -7,6 +7,8 @@
  * falla, se usa un contador en memoria de la instancia. La alerta de presupuesto
  * en Google Cloud es la segunda red de seguridad.
  */
+
+import "server-only";
 import { incrementarContador } from "@/lib/contadores";
 
 /**

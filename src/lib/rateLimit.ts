@@ -6,6 +6,8 @@
  * instancias de Cloud Run); `verificarLimite` cuenta en la memoria de la
  * instancia y se usa si Firestore falla o para eventos sin importancia.
  */
+
+import "server-only";
 import { idPorClave, incrementarContador } from "@/lib/contadores";
 
 interface Ventana {

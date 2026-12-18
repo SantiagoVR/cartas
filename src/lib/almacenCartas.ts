@@ -7,6 +7,8 @@
  * - En "Cartas recientes" solo aparecen las que la moderación marcó como
  *   publicables, con el nombre de pila y sin apellidos en la respuesta.
  */
+
+import "server-only";
 import { FieldValue, Timestamp } from "@google-cloud/firestore";
 import {
   DIAS_RETENCION,

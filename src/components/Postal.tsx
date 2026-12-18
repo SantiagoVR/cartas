@@ -8,7 +8,6 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { CartaPublica } from "@/lib/cartas";
 import { enviarEvento } from "@/lib/eventos";
 import { estiloDe, formatearFecha, santaDe, selloDe } from "@/lib/postal";
-import { generarImagenPostal, nombreArchivoPostal } from "@/lib/postalImagen";
 
 type Fase = "sobre" | "escribiendo" | "lista";
 
@@ -73,19 +72,21 @@ export function Postal({ carta, animar }: { carta: CartaPublica; animar: boolean
     setFase("lista");
   }
 
-  async function obtenerImagen(): Promise<Blob> {
-    return generarImagenPostal(carta, tarjetaRef.current);
+  /** La imagen se dibuja con postalImagen.ts, que se carga aparte (solo hace falta al descargar o compartir). */
+  async function obtenerImagen(): Promise<{ blob: Blob; nombre: string }> {
+    const { generarImagenPostal, nombreArchivoPostal } = await import("@/lib/postalImagen");
+    return { blob: await generarImagenPostal(carta, tarjetaRef.current), nombre: nombreArchivoPostal(carta) };
   }
 
   async function descargar() {
     setOcupado("descargar");
     setErrorImagen(null);
     try {
-      const blob = await obtenerImagen();
+      const { blob, nombre } = await obtenerImagen();
       const url = URL.createObjectURL(blob);
       const enlace = document.createElement("a");
       enlace.href = url;
-      enlace.download = nombreArchivoPostal(carta);
+      enlace.download = nombre;
       document.body.appendChild(enlace);
       enlace.click();
       enlace.remove();
@@ -102,8 +103,8 @@ export function Postal({ carta, animar }: { carta: CartaPublica; animar: boolean
     setOcupado("compartir");
     setErrorImagen(null);
     try {
-      const blob = await obtenerImagen();
-      const archivo = new File([blob], nombreArchivoPostal(carta), { type: "image/png" });
+      const { blob, nombre } = await obtenerImagen();
+      const archivo = new File([blob], nombre, { type: "image/png" });
       await navigator.share({
         files: [archivo],
         title: "Mi postal de Santa",

@@ -4,6 +4,8 @@
  * Las funciones de este archivo son puras; la llamada a Gemini está en
  * src/app/api/ortografia/route.ts.
  */
+
+import "server-only";
 import { Type, type Schema } from "@google/genai";
 import { MAX_CARTA_LENGTH } from "@/lib/cartas";
 

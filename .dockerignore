@@ -1,8 +1,30 @@
+# Dependencias y builds (se generan dentro de la imagen)
 node_modules
 .next
+*.tsbuildinfo
+
+# Git, entorno y configuración local
 .git
 .gitignore
+.gitattributes
+.github
 .env*
+.mcp.json
+.claude
+.vscode
+
+# No hacen falta para construir ni ejecutar la app
+tests
+evals
+infra
+scripts
+SPEC.md
+README.md
+LICENSE
+vitest.config.mts
+vitest.eval.config.mts
+
+# Registros y archivos del sistema
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*

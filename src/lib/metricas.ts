@@ -9,6 +9,8 @@
  * Solo temas, estilo, tipo de dispositivo y rangos de longitud.
  */
 
+import "server-only";
+
 import type { MotivoModeracion } from "@/lib/moderacion";
 import type { TemaId } from "@/lib/cartas";
 import type { EventoCliente } from "@/lib/eventos";

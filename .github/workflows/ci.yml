@@ -1,0 +1,39 @@
+# Revisa cada push y pull request: tipos, lint, pruebas y build de producción.
+# No usa credenciales de Google Cloud: las pruebas simulan Gemini y Firestore.
+# La evaluación con Gemini real (npm run eval:santa) se corre a mano.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Pruebas
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      # Después del build, que genera next-env.d.ts (no está en git).
+      - name: Tipos
+        run: npx tsc --noEmit
