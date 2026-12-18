@@ -30,7 +30,7 @@ import {
   type CartaFieldErrors,
   type CartaPublica,
 } from "@/lib/cartas";
-import { enviarEvento } from "@/lib/eventos";
+import { enviarEvento, etiquetaSinEmoji } from "@/lib/eventos";
 import { SUGERENCIAS_RAPIDAS } from "@/lib/sugerencias";
 import {
   guardarPreferenciaSonido,
@@ -38,8 +38,14 @@ import {
   tocarCascabeles,
 } from "@/lib/sonido";
 
-/** Mayor que TIEMPO_MAXIMO_GEMINI_MS (20 s) del servidor, para recibir siempre la plantilla de respaldo. */
+/** Tiempo máximo para leer las cartas recientes. */
 const REQUEST_TIMEOUT_MS = 30000;
+/**
+ * Tiempo máximo para enviar la carta. El servidor tarda como mucho ~35 s con
+ * Gemini (dos intentos) más el guardado, y entonces responde con una
+ * plantilla: hay que esperar más que eso para recibirla siempre.
+ */
+const ENVIO_TIMEOUT_MS = 50000;
 /** Duración mínima de la escena de envío, para que el sobre alcance a cerrarse y volar. */
 const DURACION_MINIMA_ENVIO_MS = 2600;
 
@@ -96,6 +102,8 @@ export default function HomePage() {
   const [textoAnterior, setTextoAnterior] = useState<string | null>(null);
   /** true mientras la sugerencia se "escribe" sola en la carta. */
   const [escribiendo, setEscribiendo] = useState(false);
+  /** Aviso para lectores de pantalla al aplicar o deshacer una sugerencia. */
+  const [anuncioSugerencia, setAnuncioSugerencia] = useState("");
   const escrituraRef = useRef<number | null>(null);
 
   useEffect(() => () => detenerEscritura(), []);
@@ -254,7 +262,12 @@ export default function HomePage() {
     // Mientras otra sugerencia se escribe, o si ya había una, se conserva lo guardado.
     const actual = carta.trim();
     const eraSugerencia = escribiendo || SUGERENCIAS_RAPIDAS.some((s) => s.texto === actual);
+    const reemplaza = eraSugerencia ? textoAnterior !== null : Boolean(actual);
     if (!eraSugerencia) setTextoAnterior(actual ? carta : null);
+    setAnuncioSugerencia(
+      `Se escribió en tu carta la sugerencia «${etiquetaSinEmoji(etiqueta)}».` +
+        (reemplaza ? " Reemplazó tu texto; puedes recuperarlo con el botón Deshacer." : "")
+    );
     escribirEnCarta(textoSugerido.slice(0, MAX_CARTA_LENGTH));
   }
 
@@ -265,6 +278,7 @@ export default function HomePage() {
     setCarta(textoAnterior);
     setTextoAnterior(null);
     setChispa((prev) => ({ etiqueta: null, n: prev.n }));
+    setAnuncioSugerencia("Se recuperó el texto que habías escrito.");
     cartaRef.current?.focus();
   }
 
@@ -286,7 +300,7 @@ export default function HomePage() {
     const minimo = esperar(prefiereMenosMovimiento() ? 0 : DURACION_MINIMA_ENVIO_MS);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timeoutId = window.setTimeout(() => controller.abort(), ENVIO_TIMEOUT_MS);
 
     try {
       const res = await fetch("/api/carta", {
@@ -521,6 +535,7 @@ export default function HomePage() {
                   aria-describedby={fieldErrors.carta ? "error-carta" : undefined}
                   value={carta}
                   readOnly={escribiendo}
+                  aria-busy={escribiendo}
                   onChange={(e) => {
                     setCarta(e.target.value);
                     if (textoAnterior !== null) setTextoAnterior(null);
@@ -586,8 +601,12 @@ export default function HomePage() {
                     </button>
                   ))}
                 </div>
+                {/* Siempre presente: así el lector de pantalla anuncia cada cambio de texto. */}
+                <p role="status" className="sr-only">
+                  {anuncioSugerencia}
+                </p>
                 {textoAnterior !== null && (
-                  <p className="aparecer mt-2 flex items-center gap-2 text-xs text-slate-300" role="status">
+                  <p className="aparecer mt-2 flex items-center gap-2 text-xs text-slate-300">
                     La sugerencia reemplazó tu texto.
                     <button
                       type="button"

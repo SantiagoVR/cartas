@@ -26,10 +26,20 @@ const MENSAJES_ESPERA = [
     titulo: "¡Ya casi está lista!",
     detalle: "La señora Claus le está poniendo el sello a tu postal.",
   },
+  {
+    desde: 22000,
+    titulo: "Santa quiere que quede perfecta...",
+    detalle: "Hoy llegaron muchísimas cartas, pero la tuya la está escribiendo con calma.",
+  },
+  {
+    desde: 32000,
+    titulo: "Últimos detalles en el taller...",
+    detalle: "Copito ya tiene el sobre en la mano para traértelo.",
+  },
 ];
 
 /** Avance del sobre en el mapa según el mensaje de espera (0 = tu ciudad, 1 = Polo Norte). */
-const AVANCE_POR_PASO = [0.12, 0.42, 0.72, 0.9];
+const AVANCE_POR_PASO = [0.12, 0.42, 0.72, 0.9, 0.95, 0.98];
 
 const TRAZO_RUTA = "M34 100 C 92 28, 186 118, 262 44";
 

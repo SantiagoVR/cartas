@@ -116,7 +116,17 @@ function solicitud(url: string, body: unknown, opciones: { ip?: string; crudo?: 
 }
 
 /** Métricas escritas durante la prueba. */
+/** Métricas registradas, sin las de cada llamada a Gemini (ver llamadasGemini). */
 function metricas(): Record<string, unknown>[] {
+  return todasLasMetricas().filter((m) => m.metrica !== "gemini_llamada");
+}
+
+/** Métricas `gemini_llamada` (latencia de cada llamada a Gemini). */
+function llamadasGemini(): Record<string, unknown>[] {
+  return todasLasMetricas().filter((m) => m.metrica === "gemini_llamada");
+}
+
+function todasLasMetricas(): Record<string, unknown>[] {
   return log.mock.calls
     .map((c: unknown[]) => {
       try {
@@ -284,6 +294,62 @@ describe("POST /api/carta", () => {
       respaldo: "error",
     });
   });
+
+  it("si el primer intento de Gemini falla, el segundo responde y la postal es de Gemini", async () => {
+    gemini.generateContent
+      .mockRejectedValueOnce(new Error("503 UNAVAILABLE"))
+      .mockResolvedValueOnce(respuestaGemini(TEXTO_IA));
+    const json = await (await POST(solicitud("/api/carta", carta))).json();
+    expect(json.respuesta).toBe(TEXTO_IA);
+    expect(gemini.generateContent).toHaveBeenCalledTimes(2);
+    expect(metricas()[0]).toMatchObject({ metrica: "carta_enviada", origen: "ia" });
+    const santa = llamadasGemini().filter((m) => m.uso === "cartas");
+    expect(santa.map((m) => [m.intento, m.estado])).toEqual([
+      [1, "error"],
+      [2, "ok"],
+    ]);
+  });
+
+  it("registra la latencia de cada llamada a Gemini, sin datos de la carta", async () => {
+    await POST(solicitud("/api/carta", carta));
+    const llamadas = llamadasGemini();
+    expect(llamadas.map((m) => m.uso).sort()).toEqual(["cartas", "moderacion"]);
+    for (const m of llamadas) {
+      expect(Object.keys(m).sort()).toEqual(
+        ["estado", "intento", "message", "metrica", "ms", "severity", "ubicacion", "uso"].sort()
+      );
+      expect(m).toMatchObject({ intento: 1, estado: "ok", ubicacion: "global" });
+      expect(typeof m.ms).toBe("number");
+    }
+  });
+
+  it("un bloqueo de los filtros de seguridad no se reintenta", async () => {
+    gemini.generateContent.mockResolvedValue(respuestaGemini(TEXTO_IA, "SAFETY"));
+    await POST(solicitud("/api/carta", carta));
+    expect(gemini.generateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it(
+    "si la moderación no termina, Santa responde a los pocos segundos y la carta no se publica",
+    async () => {
+      gemini.moderar.mockImplementation(
+        (peticion: { config: { abortSignal: AbortSignal } }) =>
+          new Promise((_, rechazar) =>
+            peticion.config.abortSignal.addEventListener("abort", () =>
+              rechazar(new DOMException("This operation was aborted", "AbortError"))
+            )
+          )
+      );
+      const inicio = Date.now();
+      const res = await POST(solicitud("/api/carta", carta));
+      expect(Date.now() - inicio).toBeLessThan(6000);
+      expect((await res.json()).respuesta).toBe(TEXTO_IA);
+      expect(firestore.set.mock.calls[0][0]).toMatchObject({ publicable: false, moderacion: "otro" });
+      expect(metricas().at(-1)).toMatchObject({ publicable: false, moderacion: "tiempo" });
+      expect(llamadasGemini().find((m) => m.uso === "moderacion")).toMatchObject({ estado: "cancelada" });
+    },
+    10_000
+  );
 
   it("si Gemini tarda demasiado, el motivo es «tiempo»", async () => {
     gemini.generateContent.mockRejectedValue(

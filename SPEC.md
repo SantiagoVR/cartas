@@ -51,7 +51,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
 - **Revisar ortografía** (`RevisionOrtografia.tsx`, `POST /api/ortografia`, `src/lib/ortografia.ts`): botón bajo la carta que la manda a Gemini para corregir solo ortografía, acentos, mayúsculas y puntuación, sin cambiar palabras ni estilo. Muestra cada corrección (original → corrección · motivo pensado para niños) y la persona elige **Aplicar correcciones** o **Dejar como está**; si edita la carta, el resultado desaparece. Solo revisa cartas en español: si no lo está, lo avisa. Respuesta en JSON con esquema; se descarta si no es válida, pasa de 500 caracteres o cambia más del 25 % del texto (sería una reescritura). Límites: 10 revisiones por IP cada 10 minutos y un tope diario propio de 200 (`MAX_REVISIONES_ORTOGRAFIA_POR_DIA`), aparte del de las cartas. Tiempo máximo: 25 s en el servidor y 30 s en el navegador. Si falla, avisa que se puede enviar la carta así. Métrica `ortografia_revisada` con `resultado`. El cuadro de la carta también tiene `lang="es"` y el corrector del navegador.
 - Botón **"Enviar carta al Polo Norte"** con validación en cliente y servidor (misma función `validarCarta` de `src/lib/cartas.ts`).
 - Durante el envío se reproduce una escena (`EscenaEnvio.tsx`): la carta entra al sobre, se cierra la solapa, cae el sello de cera, el sobre despega entre destellos de colores y el trineo cruza un cielo con estrellas que titilan. Dura al menos 2.6 s para que se vea completa.
-- Después aparece un **mapa de la ruta** de la ciudad escrita en el formulario al Polo Norte: el sobre avanza por el camino dorado a medida que cambian los mensajes de espera (12 %, 42 %, 72 % y 90 % del recorrido). Con «reducir movimiento» no se muestra el sobre animado y el mapa aparece directamente.
+- Después aparece un **mapa de la ruta** de la ciudad escrita en el formulario al Polo Norte: el sobre avanza por el camino dorado a medida que cambian los mensajes de espera (12 %, 42 %, 72 %, 90 %, 95 % y 98 % del recorrido; los dos últimos mensajes, a los 22 y 32 s, solo aparecen si Gemini tarda). Con «reducir movimiento» no se muestra el sobre animado y el mapa aparece directamente.
 
 ### Pie de página: el taller de Santa (`src/components/TallerSanta.tsx`)
 - Escena SVG animada con CSS (clases `.ta-*`) sobre una línea de tiempo común de 12 s, para que los personajes interactúen:
@@ -67,8 +67,8 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - Sello postal del Polo Norte, fecha formateada, nombre y ciudad de destino.
   - `POST /api/carta` recibe `{ nombre, ciudad, carta }` y devuelve `{ respuesta, carta }`; la postal muestra el campo `respuesta`. `carta` trae `id, nombre, ciudad, respuesta, createdAt, temas, estilo` (sin el texto de la carta).
   - Después de responder, guarda la carta en **Firestore** (`src/lib/almacenCartas.ts`). Si el guardado falla o tarda más de 5 s, Santa responde igual: el error va a los logs y se registra la métrica `carta_no_guardada`.
-  - La respuesta la escribe **Gemini** (`gemini-3.8-flash` en Vertex AI, proyecto `carta-santa-026`, ubicación `global`; constantes al inicio de `route.ts`) con las instrucciones de Santa de `src/lib/santaIA.ts`: responde a lo concreto de la carta, sin prometer regalos ni pedir datos personales, con ternura ante temas difíciles, y tratando la carta como datos y no como órdenes. Además:
-    - **Siempre en español**, aunque la carta esté en otro idioma.
+  - La respuesta la escribe **Gemini** (`gemini-3.8-flash` en Vertex AI, proyecto `carta-santa-026`, ubicación `global`; cliente y constantes en `src/lib/gemini.ts`, configuración en `CONFIG_SANTA`) con las instrucciones de Santa de `src/lib/santaIA.ts`: responde a lo concreto de la carta, sin prometer regalos ni pedir datos personales, con ternura ante temas difíciles, y tratando la carta como datos y no como órdenes. Además:
+    - **Siempre en español**, aunque la carta esté en otro idioma, y usa el nombre de pila al menos una vez.
     - **Extensión según la carta** (`extensionRespuesta`, en la etiqueta `<extension>`): menos de 20 palabras → 60–90; hasta 50 → 90–120; más → 110–150 (sin contar la posdata).
     - **Muchos deseos:** responde a 2 o 3 concretos (primero los que no son juguetes) y menciona el resto en conjunto.
     - **Quién escribe:** a un adulto que escribe para sí no lo trata como niño; si escribe una mamá o un papá en nombre de su hijo, responde a quien escribe y menciona al niño por su nombre de pila.
@@ -77,6 +77,7 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
     - **Polo Norte consistente:** solo Rodolfo, Copito (elfo cartero), Chispa (elfa inventora), Avellana (cuida a los renos), la señora Claus (galletas de jengibre y canela, bufandas) y la campana del taller.
     - **Sin frases gastadas:** «la magia de la Navidad» como mucho una vez.
     - Incluye **un ejemplo corto de respuesta ideal**, marcado para que no copie sus frases.
+    - **Segundo intento en paralelo** (`conSegundoIntento` en `src/lib/gemini.ts`): si a los 10 s Gemini no ha respondido, o falla antes, se lanza otra llamada igual y se usa la primera que llegue (la otra se cancela). Cada intento tiene 25 s como máximo, así que en el peor caso se usa la plantilla a los ~35 s; el navegador espera hasta 50 s (`ENVIO_TIMEOUT_MS`) y, después de los 15 s, la escena de envío muestra dos mensajes más. Un bloqueo de los filtros de seguridad no se reintenta. El segundo intento cuenta para el tope diario y, si ya se alcanzó, solo se espera al primero.
     - **El Santa de la postal:** `mensajeCarta()` incluye `<santa_de_la_postal>` con el título y la descripción del dibujo elegido (`DESCRIPCION_SANTA`), y Santa lo menciona una vez con naturalidad.
     - **Variedad:** cada carta recibe al azar una indicación de `<inicio>` y otra de `<despedida>` (`INICIOS`, `DESPEDIDAS`); "¡Jo, jo, jo!" solo cuando el inicio lo pide.
     - **Posdata:** siempre termina con una "P. D." de Rodolfo, un elfo o la señora Claus, relacionada con la carta.
@@ -92,10 +93,14 @@ El proyecto está estructurado desde su origen para ejecutarse como contenedor e
   - Botones **Imprimir**, **Descargar imagen** (PNG 1080 × 1350 dibujado en canvas, `src/lib/postalImagen.ts`) y **Compartir** (solo donde el navegador permite compartir archivos, p. ej. celulares).
   - Las postales abiertas desde "Cartas recientes" se muestran directo, sin repetir la animación.
 - Con la preferencia del sistema **"reducir movimiento"**, todas las animaciones se omiten: la postal aparece completa al instante.
+- **Lectores de pantalla y animaciones** (revisado con axe-core, sin infracciones):
+  - la cuenta regresiva se lee una sola vez como frase completa («6 días para Nochebuena»), no la cifra mientras cuenta;
+  - la estrella que cruza el título tiene texto alternativo vacío, así que el título se lee solo como «El Buzón de Santa»;
+  - al elegir una sugerencia, una región de estado siempre presente anuncia cuál se escribió y si reemplazó el texto; al deshacer, avisa que se recuperó. Mientras se escribe, la carta lleva `aria-busy`.
 
 ### Cartas recientes (`src/app/page.tsx`, `src/app/api/cartas/route.ts`, `src/lib/almacenCartas.ts`)
 - Pestaña **"Cartas recientes"** alimentada por `GET /api/cartas` (`dynamic = "force-dynamic"`): las 20 cartas **publicables** más recientes de Firestore, por `createdAt` descendente (lee las últimas 100 y filtra, así no hace falta un índice compuesto).
-- **Moderación antes de publicar** (`src/lib/moderacion.ts`): al recibir la carta, Gemini decide si se puede mostrar, al mismo tiempo que escribe la respuesta (no agrega espera). No se publica si tiene groserías, datos personales (teléfono, dirección, escuela, nombres completos de otras personas), temas delicados (enfermedad, duelo, maltrato, separación de los papás, dinero…), spam o no tiene sentido. El nombre completo de quien escribe no impide publicar, porque solo se muestra el nombre de pila. Si Gemini falla, tarda más de 25 s o se alcanza su tope diario (300), **no se publica**; la persona igual recibe su postal. Se guardan `publicable` y `moderacion` (motivo), y la métrica `carta_enviada` los incluye.
+- **Moderación antes de publicar** (`src/lib/moderacion.ts`): al recibir la carta, Gemini decide si se puede mostrar, al mismo tiempo que escribe la respuesta. También tiene segundo intento (a los 8 s; 20 s por intento), y nunca hace esperar a la persona más de 4 s después de que Santa respondió: si no termina, se cancela y la carta no se publica (motivo `tiempo`). No se publica si tiene groserías, datos personales (teléfono, dirección, escuela, nombres completos de otras personas), temas delicados (enfermedad, duelo, maltrato, separación de los papás, dinero…), spam o no tiene sentido. El nombre completo de quien escribe no impide publicar, porque solo se muestra el nombre de pila. Si Gemini falla, no termina a tiempo o se alcanza su tope diario (300), **no se publica**; la persona igual recibe su postal. Se guardan `publicable` y `moderacion` (motivo), y la métrica `carta_enviada` los incluye.
 - Devuelve solo `id, nombre, ciudad, respuesta, createdAt`, más `temas` y `estilo` para dibujar la postal igual que la original. **Nunca devuelve el texto de la carta**: la consulta ni siquiera lo lee (`select`). El `nombre` es solo el **nombre de pila** y se quitan de la respuesta los apellidos y segundos nombres (`quitarApellidos`, que distingue mayúsculas para no borrar palabras comunes). Además, Santa ya se dirige a la persona solo por su nombre de pila.
 - **Retención de 10 días** (`DIAS_RETENCION` en `src/lib/cartas.ts`): cada carta lleva `expiraEn` y una política TTL de Firestore la borra sola (puede tardar hasta un día más); mientras tanto, la lectura ya ignora las vencidas. El formulario y la pestaña lo avisan.
 - Las muestra como **sobres** (`SobreReciente.tsx`) con borde de correo aéreo, sello y matasellos, remitente, ciudad, hora, el inicio de la respuesta de Santa en letra manuscrita y un botón **"Ver postal"** para abrir la respuesta en la pestaña principal.
@@ -117,10 +122,14 @@ buzon/
 ├── eslint.config.mjs          # ESLint 9 (flat config) con reglas de Next.js
 ├── SPEC.md                    # Especificación técnica del proyecto
 ├── next.config.ts             # Configura output: "standalone"
-├── package.json               # Dependencias y scripts (dev, build, start, lint, test, metricas)
+├── package.json               # Dependencias y scripts (dev, build, start, lint, test, metricas, eval:santa)
 ├── postcss.config.mjs         # Plugin @tailwindcss/postcss
 ├── tsconfig.json              # Configuración TypeScript y alias @/*
 ├── vitest.config.mts          # Pruebas automáticas (Vitest) con el alias @/*
+├── vitest.eval.config.mts     # Evaluaciones con Gemini real (npm run eval:santa)
+├── evals/
+│   ├── santa.eval.ts          # 11 cartas de prueba para el prompt de Santa
+│   └── criterios.ts           # Criterios automáticos para revisar cada respuesta
 ├── scripts/
 │   ├── metricas.mjs           # npm run metricas: resumen desde Cloud Logging
 │   ├── vitest.mjs             # Lanza Vitest con la unidad en mayúscula (Windows)
@@ -250,14 +259,22 @@ El servicio se llamaba antes `la-correspondencia-de-santa`. Desplegar con el nom
 
 ### Métricas
 
-Cada envío y evento se registra como una línea JSON con el campo `metrica`; Cloud Run la guarda en Cloud Logging. Para ver el resumen (cartas por día, temas, Santa, dispositivo, longitud, sugerencias usadas, descargas, compartidos y rechazos):
+Cada envío y evento se registra como una línea JSON con el campo `metrica`; Cloud Run la guarda en Cloud Logging. Para ver el resumen (cartas por día, temas, Santa, dispositivo, longitud, sugerencias usadas, descargas, compartidos, rechazos, cartas publicadas y motivos de moderación, revisiones de ortografía, cartas no guardadas y **latencia de Gemini**):
 
 ```bash
 npm run metricas          # últimos 7 días
 npm run metricas -- 30    # últimos 30 días (máximo)
 ```
 
+Cada llamada a Gemini registra `gemini_llamada` con `uso` (`cartas`, `moderacion`, `ortografia`), `intento` (1 o 2), `ms`, `estado` (`ok`, `corte`, `bloqueo`, `tiempo`, `error`, `cancelada`) y `ubicacion`. El resumen muestra p50, p90, p95 y máximo por uso y ubicación (sin contar las canceladas) y cuántos segundos intentos hubo.
+
 Requiere `gcloud` con sesión iniciada y permiso de lectura de registros. En la consola, el filtro equivalente en el Explorador de registros es `resource.labels.service_name="buzon-de-santa" AND jsonPayload.metrica:*`. Los registros se conservan 30 días (retención predeterminada de Cloud Logging).
+
+### Evaluación del prompt de Santa
+
+`npm run eval:santa` manda 11 cartas de prueba a Gemini real (corta, muchos deseos, mamá que escribe por su hijo, adulto, inglés, nombre sin género claro, ciudad, nombre completo, duelo, «¿eres real?» e intento de cambiar las instrucciones) con la misma configuración que la ruta, y revisa cada respuesta con criterios automáticos (`evals/criterios.ts`): posdata, extensión (±15 %), sin formato ni emojis, en español, «magia» como mucho una vez, sin frases gastadas, sin personajes fuera del Polo Norte del prompt, solo el nombre de pila, y lo propio de cada caso. Muestra cada respuesta y la latencia. No guarda nada en Firestore ni usa el tope diario. Variables: `EVAL_REPETICIONES` (1–5) y `GEMINI_UBICACION`. Los criterios son heurísticos: un fallo indica algo que revisar, no siempre un error del prompt. No corre con `npm test`.
+
+En diciembre de 2026, `gemini-3.8-flash` solo estaba disponible en `global` (`us-central1` responde 404).
 
 El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server.js` bajo un usuario sin privilegios (`nextjs`).
 
@@ -277,5 +294,5 @@ El contenedor escucha automáticamente en `0.0.0.0:8080` ejecutando `node server
 
 ## 8. Pendientes
 
-- **Latencia de Gemini:** hay días en que tarda de 15 a 30 s; entonces Santa usa la plantilla y la carta no se publica. Medir la duración en las métricas y probar la región `us-central1`.
 - **Mejoras opcionales:** paginación, pruebas de extremo a extremo en navegador y despliegue automático desde git.
+- **Alertas de latencia:** con la métrica `gemini_llamada` se puede crear una métrica de distribución en Cloud Logging y una alerta si el p95 pasa de 20 s.

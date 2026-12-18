@@ -1,7 +1,8 @@
-import { FinishReason, GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import { NextResponse } from "next/server";
 import { guardarCartaFirestore } from "@/lib/almacenCartas";
 import { validarCarta, type CartaInput, type CartaPublica } from "@/lib/cartas";
+import { conSegundoIntento, llamarGemini, type ResultadoLlamada } from "@/lib/gemini";
 import { generarRespuesta } from "@/lib/santa";
 import {
   rangoLongitud,
@@ -20,127 +21,130 @@ import {
 } from "@/lib/moderacion";
 import { santaDe, type SantaTematico } from "@/lib/postal";
 import { obtenerIpCliente, verificarLimiteCompartido } from "@/lib/rateLimit";
-import { INSTRUCCIONES_SANTA, limpiarRespuestaIA, mensajeCarta } from "@/lib/santaIA";
+import { CONFIG_SANTA, limpiarRespuestaIA, mensajeCarta } from "@/lib/santaIA";
 import { MAX_MODERACIONES_POR_DIA, reservarLlamadaGemini } from "@/lib/topeGemini";
 
-/** Modelo de Gemini que escribe las respuestas de Santa. */
-const MODELO_GEMINI = "gemini-3.8-flash";
-/** Proyecto y ubicación de Vertex AI. */
-const PROYECTO_GCP = "carta-santa-026";
-const UBICACION_VERTEX = "global";
 /**
- * Si Gemini tarda más que esto, Santa responde con una plantilla. Suele tardar
- * entre 4 y 12 s; el navegador espera hasta 30 s (REQUEST_TIMEOUT_MS en page.tsx).
+ * Tiempos de la respuesta de Santa. Gemini suele tardar 3–12 s; si a los 10 s
+ * no ha respondido (o falla antes), se lanza un segundo intento en paralelo y
+ * se usa el primero que llegue. Cada intento tiene su propio tiempo máximo, así
+ * que en el peor caso se esperan 10 + 25 = 35 s antes de usar una plantilla.
+ * El navegador espera hasta 45 s (REQUEST_TIMEOUT_MS en page.tsx).
  */
-const TIEMPO_MAXIMO_GEMINI_MS = 20_000;
+const ESPERA_SEGUNDO_INTENTO_MS = 10_000;
+const TIEMPO_MAXIMO_GEMINI_MS = 25_000;
 /**
- * La moderación corre al mismo tiempo que la respuesta y puede tardar un poco
- * más; si se pasa, la carta no se publica (la persona igual recibe su postal).
+ * La moderación corre al mismo tiempo que la respuesta, con su propio segundo
+ * intento. Nunca hace esperar a la persona más de GRACIA_MODERACION_MS después
+ * de que Santa termina: si no llega a tiempo, la carta no se publica (la
+ * persona igual recibe su postal).
  */
-const TIEMPO_MAXIMO_MODERACION_MS = 25_000;
+const ESPERA_SEGUNDA_MODERACION_MS = 8_000;
+const TIEMPO_MAXIMO_MODERACION_MS = 20_000;
+const GRACIA_MODERACION_MS = 4_000;
 
-let clienteGemini: GoogleGenAI | null = null;
-
-/** Cliente de Vertex AI; usa las credenciales de la cuenta de servicio de Cloud Run (o las de gcloud en local). */
-function obtenerClienteGemini(): GoogleGenAI {
-  clienteGemini ??= new GoogleGenAI({
-    vertexai: true,
-    project: PROYECTO_GCP,
-    location: UBICACION_VERTEX,
-  });
-  return clienteGemini;
-}
+const CONFIG_MODERACION: Omit<GenerateContentConfig, "abortSignal"> = {
+  systemInstruction: INSTRUCCIONES_MODERACION,
+  temperature: 0,
+  maxOutputTokens: 2048,
+  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+  responseMimeType: "application/json",
+  responseSchema: ESQUEMA_MODERACION,
+};
 
 type ResultadoGemini = { texto: string } | { respaldo: MotivoRespaldo };
 
-/** Motivos de corte que se deben a los filtros de seguridad de Gemini. */
-const MOTIVOS_BLOQUEO = new Set<string>([
-  FinishReason.SAFETY,
-  FinishReason.BLOCKLIST,
-  FinishReason.PROHIBITED_CONTENT,
-  FinishReason.SPII,
-  FinishReason.RECITATION,
-]);
+/** Convierte una llamada a Gemini en el texto de Santa o en el motivo para usar la plantilla. */
+function aResultadoSanta({ estado, respuesta }: ResultadoLlamada): ResultadoGemini {
+  if (estado === "ok") {
+    const texto = limpiarRespuestaIA(respuesta?.text);
+    return texto ? { texto } : { respaldo: "vacio" };
+  }
+  if (estado === "cancelada") return { respaldo: "error" };
+  return { respaldo: estado };
+}
 
 /**
- * Pide a Gemini la respuesta de Santa. Si se alcanzó el tope diario, falla,
- * tarda demasiado, se corta o lo bloquean los filtros de seguridad, devuelve
- * el motivo y se usa una plantilla.
+ * Pide a Gemini la respuesta de Santa, con un segundo intento si tarda o falla.
+ * Si se alcanzó el tope diario, o ningún intento sirve, devuelve el motivo y se
+ * usa una plantilla. Un bloqueo de los filtros de seguridad no se reintenta.
  */
 async function escribirConGemini(datos: CartaInput, santa: SantaTematico): Promise<ResultadoGemini> {
   if (!(await reservarLlamadaGemini())) return { respaldo: "tope_diario" };
+  const contents = mensajeCarta(datos, santa);
 
-  try {
-    const resultado = await obtenerClienteGemini().models.generateContent({
-      model: MODELO_GEMINI,
-      contents: mensajeCarta(datos, santa),
-      config: {
-        systemInstruction: INSTRUCCIONES_SANTA,
-        temperature: 0.9,
-        // Incluye el razonamiento interno del modelo (hasta ~1300 tokens) además del texto
-        // (~300): con 1024 muchas respuestas se cortaban por MAX_TOKENS.
-        maxOutputTokens: 4096,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        abortSignal: AbortSignal.timeout(TIEMPO_MAXIMO_GEMINI_MS),
-      },
-    });
-
-    const motivo = resultado.candidates?.[0]?.finishReason;
-    if (motivo !== FinishReason.STOP) {
-      console.warn(`Gemini no terminó la respuesta (${motivo ?? "sin candidatos"}); se usa una plantilla.`);
-      return { respaldo: motivo && MOTIVOS_BLOQUEO.has(motivo) ? "bloqueo" : "corte" };
-    }
-    const texto = limpiarRespuestaIA(resultado.text);
-    return texto ? { texto } : { respaldo: "vacio" };
-  } catch (err) {
-    // No se registra el contenido de la carta, solo el error.
-    console.error(
-      "Error al generar la respuesta con Gemini; se usa una plantilla:",
-      err instanceof Error ? err.message : err
-    );
-    // Al vencer abortSignal, el SDK lanza una DOMException "AbortError".
-    const nombre = (err as { name?: unknown } | null)?.name;
-    const esTiempo = nombre === "AbortError" || nombre === "TimeoutError";
-    return { respaldo: esTiempo ? "tiempo" : "error" };
-  }
+  return conSegundoIntento({
+    lanzar: async (intento, cancelar) =>
+      aResultadoSanta(
+        await llamarGemini({
+          uso: "cartas",
+          intento,
+          contents,
+          config: CONFIG_SANTA,
+          tiempoMaximoMs: TIEMPO_MAXIMO_GEMINI_MS,
+          cancelar,
+        })
+      ),
+    esUtil: (r) => "texto" in r || r.respaldo === "bloqueo",
+    esperaSegundoMs: ESPERA_SEGUNDO_INTENTO_MS,
+    puedeReintentar: () => reservarLlamadaGemini(),
+  });
 }
 
-type ResultadoModeracion = Moderacion | { publicable: false; motivo: "error" | "tope_diario" };
+type ResultadoModeracion =
+  | Moderacion
+  | { publicable: false; motivo: "error" | "tope_diario" | "tiempo" };
 
 /**
- * Pregunta a Gemini si la carta se puede publicar en "Cartas recientes". Corre
- * al mismo tiempo que la respuesta de Santa. Ante cualquier falla, no se publica.
+ * Pregunta a Gemini si la carta se puede publicar en "Cartas recientes", con un
+ * segundo intento si tarda o falla. Ante cualquier falla, no se publica.
  */
-async function moderarConGemini(datos: CartaInput): Promise<ResultadoModeracion> {
-  if (!(await reservarLlamadaGemini(new Date(), MAX_MODERACIONES_POR_DIA, "moderacion"))) {
-    return { publicable: false, motivo: "tope_diario" };
-  }
+async function moderarConGemini(datos: CartaInput, cancelar: AbortSignal): Promise<ResultadoModeracion> {
+  const reservar = () => reservarLlamadaGemini(new Date(), MAX_MODERACIONES_POR_DIA, "moderacion");
+  if (!(await reservar())) return { publicable: false, motivo: "tope_diario" };
+  const contents = mensajeModeracion(datos);
+
+  const resultado = await conSegundoIntento<Moderacion | null>({
+    lanzar: async (intento, cancelarIntento) => {
+      const { estado, respuesta } = await llamarGemini({
+        uso: "moderacion",
+        intento,
+        contents,
+        config: CONFIG_MODERACION,
+        tiempoMaximoMs: TIEMPO_MAXIMO_MODERACION_MS,
+        cancelar: AbortSignal.any([cancelar, cancelarIntento]),
+      });
+      // Si los filtros de Gemini cortan la respuesta, la carta tampoco se publica.
+      return estado === "ok" ? validarModeracion(respuesta?.text) : null;
+    },
+    esUtil: (m) => m !== null,
+    esperaSegundoMs: ESPERA_SEGUNDA_MODERACION_MS,
+    puedeReintentar: async () => !cancelar.aborted && (await reservar()),
+  }).catch(() => null);
+
+  return resultado ?? { publicable: false, motivo: "error" };
+}
+
+/**
+ * Espera la moderación como mucho `graciaMs` más; si no llega, la cancela y la
+ * carta no se publica (motivo "tiempo").
+ */
+async function esperarModeracion(
+  moderacion: Promise<ResultadoModeracion>,
+  control: AbortController,
+  graciaMs: number
+): Promise<ResultadoModeracion> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  const plazo = new Promise<ResultadoModeracion>((resolver) => {
+    temporizador = setTimeout(() => {
+      control.abort();
+      resolver({ publicable: false, motivo: "tiempo" });
+    }, graciaMs);
+  });
   try {
-    const resultado = await obtenerClienteGemini().models.generateContent({
-      model: MODELO_GEMINI,
-      contents: mensajeModeracion(datos),
-      config: {
-        systemInstruction: INSTRUCCIONES_MODERACION,
-        temperature: 0,
-        maxOutputTokens: 2048,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: "application/json",
-        responseSchema: ESQUEMA_MODERACION,
-        abortSignal: AbortSignal.timeout(TIEMPO_MAXIMO_MODERACION_MS),
-      },
-    });
-    const moderacion =
-      resultado.candidates?.[0]?.finishReason === FinishReason.STOP
-        ? validarModeracion(resultado.text)
-        : null;
-    // Si los filtros de Gemini cortan la respuesta, la carta tampoco se publica.
-    return moderacion ?? { publicable: false, motivo: "error" };
-  } catch (err) {
-    console.error(
-      "Error al moderar la carta con Gemini; no se publicará:",
-      err instanceof Error ? err.message : err
-    );
-    return { publicable: false, motivo: "error" };
+    return await Promise.race([moderacion, plazo]);
+  } finally {
+    clearTimeout(temporizador);
   }
 }
 
@@ -254,10 +258,11 @@ export async function POST(request: Request) {
     // La plantilla aporta los temas (Santa ilustrado y sello), el estilo de la postal
     // y el texto de respaldo si Gemini no responde.
     const plantilla = generarRespuesta(validacion.datos);
-    const [gemini, moderacion] = await Promise.all([
-      escribirConGemini(validacion.datos, santaDe(plantilla)),
-      moderarConGemini(validacion.datos),
-    ]);
+    const controlModeracion = new AbortController();
+    const moderando = moderarConGemini(validacion.datos, controlModeracion.signal);
+    const gemini = await escribirConGemini(validacion.datos, santaDe(plantilla));
+    // Santa ya respondió: la moderación tiene unos segundos más, y si no, no se publica.
+    const moderacion = await esperarModeracion(moderando, controlModeracion, GRACIA_MODERACION_MS);
     const respuesta = "texto" in gemini ? { ...plantilla, texto: gemini.texto } : plantilla;
     const registro: CartaPublica = {
       id: crypto.randomUUID(),
@@ -273,8 +278,10 @@ export async function POST(request: Request) {
     try {
       await guardarCartaFirestore(registro.id, validacion.datos, respuesta, {
         publicable: moderacion.publicable,
-        // "error" y "tope_diario" se guardan como "otro": la carta no se revisó.
-        motivo: (moderacion.motivo === "error" || moderacion.motivo === "tope_diario"
+        // "error", "tope_diario" y "tiempo" se guardan como "otro": la carta no se revisó.
+        motivo: (moderacion.motivo === "error" ||
+        moderacion.motivo === "tope_diario" ||
+        moderacion.motivo === "tiempo"
           ? "otro"
           : moderacion.motivo) as MotivoModeracion,
       });

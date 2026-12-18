@@ -144,6 +144,42 @@ describe("resumirMetricas", () => {
     expect(r.sugerencias).toEqual({ "Mi mascota": 1 });
   });
 
+  it("resume moderación, ortografía, cartas no guardadas y latencia de Gemini", () => {
+    const llamada = (uso: string, ms: number, estado = "ok", intento = 1) => ({
+      jsonPayload: { metrica: "gemini_llamada", uso, ms, estado, intento, ubicacion: "global" },
+    });
+    const r = resumirMetricas(
+      [
+        { jsonPayload: { metrica: "carta_enviada", publicable: true, moderacion: "apta" } },
+        { jsonPayload: { metrica: "carta_enviada", publicable: false, moderacion: "datos_personales" } },
+        { jsonPayload: { metrica: "carta_enviada", publicable: false, moderacion: "tiempo" } },
+        { jsonPayload: { metrica: "ortografia_revisada", resultado: "con_cambios" } },
+        { jsonPayload: { metrica: "ortografia_revisada", resultado: "con_cambios" } },
+        { jsonPayload: { metrica: "ortografia_revisada", resultado: "no_espanol" } },
+        { jsonPayload: { metrica: "carta_no_guardada" } },
+        ...[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 40_000].map((ms) => llamada("cartas", ms)),
+        llamada("cartas", 10_000, "cancelada"),
+        llamada("cartas", 4000, "ok", 2),
+        llamada("moderacion", 3000),
+      ],
+      "UTC"
+    );
+    expect(r.publicadas).toBe(1);
+    expect(r.porModeracion).toEqual({ apta: 1, datos_personales: 1, tiempo: 1 });
+    expect(r.ortografia).toEqual({ con_cambios: 2, no_espanol: 1 });
+    expect(r.noGuardadas).toBe(1);
+    expect(r.latencia["cartas · global"]).toEqual({
+      llamadas: 12,
+      p50: 5000,
+      p90: 9000,
+      p95: 40_000,
+      max: 40_000,
+      segundosIntentos: 1,
+      porEstado: { ok: 11, cancelada: 1 },
+    });
+    expect(r.latencia["moderacion · global"]).toMatchObject({ llamadas: 1, p50: 3000 });
+  });
+
   it("con una lista vacía devuelve ceros", () => {
     const r = resumirMetricas([], "UTC");
     expect(r.cartas).toBe(0);

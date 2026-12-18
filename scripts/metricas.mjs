@@ -74,4 +74,20 @@ tabla("Por qué se usó la plantilla", r.porRespaldo);
 tabla("Dispositivo", r.porDispositivo);
 tabla("Longitud de la carta", r.porLongitud);
 tabla("Sugerencias rápidas usadas", r.sugerencias);
+console.log(`\nPublicadas en "Cartas recientes": ${r.publicadas} de ${r.cartas}`);
+tabla("Moderación (apta = se publica; error, tiempo y tope_diario = no se revisó)", r.porModeracion);
+tabla("Revisión de ortografía", r.ortografia);
+console.log(`\nCartas que no se pudieron guardar en Firestore: ${r.noGuardadas}`);
+
+const segundos = (ms) => (ms === null ? "—" : `${(ms / 1000).toFixed(1)} s`);
+console.log("\nLatencia de Gemini (por uso · ubicación; sin contar las canceladas)");
+const grupos = Object.entries(r.latencia);
+if (grupos.length === 0) console.log("  (sin datos)");
+for (const [clave, l] of grupos) {
+  const estados = Object.entries(l.porEstado).map(([e, n]) => `${e} ${n}`).join(", ");
+  console.log(
+    `  ${clave}: ${l.llamadas} llamadas · p50 ${segundos(l.p50)} · p90 ${segundos(l.p90)} · p95 ${segundos(l.p95)} · máx ${segundos(l.max)}`
+  );
+  console.log(`      segundos intentos: ${l.segundosIntentos} · ${estados}`);
+}
 tabla("Envíos rechazados", r.rechazos);

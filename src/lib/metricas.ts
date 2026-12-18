@@ -12,6 +12,8 @@
 import type { MotivoModeracion } from "@/lib/moderacion";
 import type { TemaId } from "@/lib/cartas";
 import type { EventoCliente } from "@/lib/eventos";
+import type { EstadoLlamada } from "@/lib/gemini";
+import type { UsoGemini } from "@/lib/topeGemini";
 
 export type Dispositivo = "movil" | "tableta" | "escritorio" | "bot" | "desconocido";
 
@@ -46,13 +48,24 @@ export type Metrica =
       longitud: RangoLongitud;
       /** Si la moderación permitió mostrarla en "Cartas recientes", y por qué. */
       publicable: boolean;
-      moderacion: MotivoModeracion | "error" | "tope_diario";
+      /** "tiempo": no terminó a los pocos segundos de que Santa respondió. */
+      moderacion: MotivoModeracion | "error" | "tope_diario" | "tiempo";
       dispositivo: Dispositivo;
     }
   | { metrica: "carta_rechazada"; motivo: MotivoRechazo; dispositivo: Dispositivo }
   | { metrica: "ortografia_revisada"; resultado: ResultadoOrtografia; dispositivo: Dispositivo }
   /** Santa respondió, pero la carta no se pudo guardar en Firestore. */
   | { metrica: "carta_no_guardada"; dispositivo: Dispositivo }
+  /** Cada llamada a Gemini: para medir la latencia por uso, intento y ubicación. */
+  | {
+      metrica: "gemini_llamada";
+      uso: UsoGemini;
+      /** 1 = primer intento; 2 = segundo intento en paralelo. */
+      intento: number;
+      ms: number;
+      estado: EstadoLlamada;
+      ubicacion: string;
+    }
   | { metrica: EventoCliente; dispositivo: Dispositivo; sugerencia?: string };
 
 /** Clasifica el navegador a partir del User-Agent, sin guardarlo. */

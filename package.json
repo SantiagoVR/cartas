@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "node scripts/vitest.mjs run",
     "test:watch": "node scripts/vitest.mjs",
-    "metricas": "node scripts/metricas.mjs"
+    "metricas": "node scripts/metricas.mjs",
+    "eval:santa": "node scripts/vitest.mjs run --config vitest.eval.config.mts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",

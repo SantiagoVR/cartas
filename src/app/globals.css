@@ -1421,7 +1421,9 @@ body {
   to { opacity: 1; letter-spacing: -0.025em; filter: blur(0); }
 }
 .titulo-entra::after {
+  /* Texto alternativo vacío: los lectores de pantalla no leen la estrella. */
   content: "✦";
+  content: "✦" / "";
   position: absolute;
   top: 0.05em;
   left: 0;

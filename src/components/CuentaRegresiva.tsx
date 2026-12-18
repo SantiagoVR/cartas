@@ -33,6 +33,11 @@ function calcular(ahora: Date): Estado {
 
 const DURACION_CONTEO_MS = 1100;
 
+/** "días para Nochebuena" o "día para la próxima Nochebuena" (sin la cifra). */
+function frase({ dias, proxima }: Estado): string {
+  return `${dias === 1 ? "día" : "días"} para ${proxima ? "la próxima " : ""}Nochebuena`;
+}
+
 /**
  * Cifra que cuenta desde 0 hasta `valor` al aparecer (con aceleración que frena
  * al final) y rebota al llegar. Con movimiento reducido se muestra directo.
@@ -91,14 +96,16 @@ export function CuentaRegresiva() {
         🎄
       </span>
       {estado ? (
-        <span className="flex items-baseline gap-2 text-sm font-semibold">
-          {estado.dias > 0 && <CifraAnimada valor={estado.dias} />}
-          <span>
-            {estado.dias > 0
-              ? `${estado.dias === 1 ? "día" : "días"} para ${estado.proxima ? "la próxima " : ""}Nochebuena`
-              : estado.mensaje}
+        <>
+          {/* El lector de pantalla lee la frase completa una vez, no la cifra mientras cuenta. */}
+          <span className="sr-only">
+            {estado.dias > 0 ? `${estado.dias} ${frase(estado)}` : estado.mensaje}
           </span>
-        </span>
+          <span aria-hidden="true" className="flex items-baseline gap-2 text-sm font-semibold">
+            {estado.dias > 0 && <CifraAnimada valor={estado.dias} />}
+            <span>{estado.dias > 0 ? frase(estado) : estado.mensaje}</span>
+          </span>
+        </>
       ) : (
         <span className="text-sm font-semibold text-emerald-100/70">
           Contando los días para Nochebuena…
